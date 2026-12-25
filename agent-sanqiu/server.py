@@ -86,6 +86,13 @@ TOOLS = [
         "name": "click_text", "description": "按名称点击当前前台窗口上的控件",
         "parameters": {"type": "object", "properties": {"name": {"type": "string"}},
                        "required": ["name"]}}},
+    {"type": "function", "function": {
+        "name": "fill_csv_links", "description": "把表格里的链接逐条填进 csv：按现有行格式补新行，已有的链接跳过，改前自动备份",
+        "parameters": {"type": "object", "properties": {
+            "links_file": {"type": "string", "description": "放着链接的表格或文本文件（xlsx/csv/txt），可只写文件名"},
+            "csv_file": {"type": "string", "description": "要补数据的 csv 文件，可只写文件名"},
+            "column": {"type": "string", "description": "填到 csv 的哪一列，默认 image_link"}},
+            "required": ["links_file", "csv_file"]}}},
 ]
 
 # ---------------------------------------------------------------- persistence
@@ -440,12 +447,160 @@ def _run_shell(cmd, cwd, timeout=60):
         return (_decode(out) + _decode(err)).strip(), True
 
 
+def _desktop_path(name):
+    """解析用户给的路径：绝对路径照用；只写文件名的，先看当前目录，再看桌面。"""
+    if not name:
+        return ""
+    p = os.path.expanduser(str(name).strip().strip('"'))
+    if os.path.isabs(p) and os.path.exists(p):
+        return p
+    try:
+        cand = _resolve_path(p)
+        if os.path.exists(cand):
+            return cand
+    except Exception:
+        pass
+    desk = os.path.join(os.path.expanduser("~"), "Desktop")
+    cand = os.path.join(desk, os.path.basename(p))
+    if os.path.exists(cand):
+        return cand
+    return p
+
+
+def _fuzzy_find(name, exts, near=None):
+    """小模型常把文件名猜错一点（"QQ5表格.csv" 其实是 "印尼QQ5白量目录.csv"）。
+    同目录/桌面里按名字里的字母数字片段（如 QQ5）或中文片段找最像的那个文件。"""
+    base = os.path.basename(str(name or "")).strip()
+    stem, ext = os.path.splitext(base)
+    tokens = [t for t in re.findall(r"[A-Za-z0-9]{2,}", stem)]
+    cjk = [t for t in re.findall(r"[\u4e00-\u9fff]{2,}", stem)]
+    dirs = [d for d in [os.path.dirname(near) if near else None,
+                        os.path.join(os.path.expanduser("~"), "Desktop")] if d and os.path.isdir(d)]
+    best = None
+    for d in dirs:
+        try:
+            for f in os.listdir(d):
+                if os.path.splitext(f)[1].lower() not in exts:
+                    continue
+                low = f.lower()
+                score = sum(2 for t in tokens if t.lower() in low) + sum(1 for t in cjk if t in f)
+                if score and (best is None or score > best[0]):
+                    best = (score, os.path.join(d, f))
+        except Exception:
+            pass
+    return best[1] if best else None
+
+
+def _read_links(path):
+    """从 xlsx / csv / txt 里把所有 http(s) 链接按出现顺序取出来（去重）。"""
+    import zipfile
+    ext = os.path.splitext(path)[1].lower()
+    if ext in (".xlsx", ".xlsm"):
+        text = _office_text(path, limit=2_000_000)
+    elif ext in (".csv", ".txt"):
+        raw = open(path, "rb").read()
+        for enc in ("utf-8-sig", "utf-8", "gb18030"):
+            try:
+                text = raw.decode(enc); break
+            except Exception:
+                text = raw.decode("utf-8", "replace")
+    else:
+        text = open(path, "r", encoding="utf-8", errors="replace").read()
+    urls, seen = [], set()
+    for u in re.findall(r"https?://[^\s\"\'<>,]+", text):
+        u = u.rstrip(").,;")
+        if u not in seen:
+            seen.add(u); urls.append(u)
+    return urls
+
+
+def _fill_csv_links(links_file, csv_file, column="image_link"):
+    import csv, datetime, shutil
+    src = _desktop_path(links_file)
+    dst = _desktop_path(csv_file)
+    if not os.path.exists(src):
+        return {"ok": False, "output": "找不到放链接的文件：" + str(links_file)}
+    note = ""
+    if not os.path.exists(dst):
+        alt = _fuzzy_find(csv_file, (".csv",), near=src)
+        if not alt:
+            alt = _fuzzy_find(str(csv_file) + ".csv", (".csv",), near=src)
+        if alt:
+            note = f"（没找到 {os.path.basename(str(csv_file))}，按名字对到了 {os.path.basename(alt)}）"
+            dst = alt
+        else:
+            return {"ok": False, "output": "找不到要填的 csv：" + str(csv_file)}
+    column = (column or "image_link").strip()
+    urls = _read_links(src)
+    if not urls:
+        return {"ok": False, "output": f"{os.path.basename(src)} 里没找到链接"}
+
+    raw = open(dst, "rb").read()
+    enc = "utf-8-sig"
+    for e in ("utf-8-sig", "utf-8", "gb18030"):
+        try:
+            raw.decode(e); enc = e; break
+        except Exception:
+            continue
+    rows = list(csv.reader(raw.decode(enc).splitlines()))
+    if not rows:
+        return {"ok": False, "output": f"{os.path.basename(dst)} 是空的，没有表头"}
+    header = rows[0]
+    if column not in header:
+        return {"ok": False, "output": "csv 里没有这一列：%s（现有列：%s）" % (column, ", ".join(header[:12]))}
+    ci = header.index(column)
+    data = [r for r in rows[1:] if any((c or "").strip() for c in r)]
+    have = {((r[ci] if ci < len(r) else "") or "").strip() for r in data}
+    todo = [u for u in urls if u not in have]
+    if not todo:
+        return {"ok": True, "output": f"{os.path.basename(dst)} 已经有这 {len(urls)} 条链接了，不用再填（共 {len(data)} 行）"}
+
+    # 模板行 = 第一行数据（除链接列和 id 外的字段都照抄）
+    tmpl = list(data[0]) if data else [""] * len(header)
+    while len(tmpl) < len(header):
+        tmpl.append("")
+    # id 列的编号接着现有最大号往下排
+    id_i = header.index("id") if "id" in header else -1
+    nxt = 1
+    if id_i >= 0:
+        nums = [int(m.group(1)) for r in data if id_i < len(r)
+                for m in [re.search(r"(\d+)\s*$", (r[id_i] or "").strip())] if m]
+        if nums:
+            nxt = max(nums) + 1
+        prefix = re.sub(r"\d+\s*$", "", (data[-1][id_i] if data and id_i < len(data[-1]) else "") or "row-")
+    else:
+        prefix = ""
+    new = []
+    for u in todo:
+        r = list(tmpl)
+        r[ci] = u
+        if id_i >= 0:
+            r[id_i] = f"{prefix}{nxt}"; nxt += 1
+        new.append(r)
+
+    bak = dst + ".bak-" + datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    shutil.copy2(dst, bak)
+    with open(dst, "w", encoding="utf-8-sig", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(header)
+        w.writerows(data + new)
+    first = new[0][id_i] if id_i >= 0 else "1"
+    last = new[-1][id_i] if id_i >= 0 else str(len(new))
+    return {"ok": True, "output": note + "已给 %s 补了 %d 行（%s ~ %s），原有 %d 行保留，改前备份在 %s"
+                                   % (os.path.basename(dst), len(new), first, last, len(data), os.path.basename(bak))}
+
+
 def run_tool(name, args, confirm=False):
     try:
         if name not in _TOOL_NAMES and name in TOOL_ALIASES:
             real, fixed = TOOL_ALIASES[name]
             args = fixed if fixed is not None else (args or {})
             name = real
+        if name == "fill_csv_links":
+            return _fill_csv_links(args.get("links_file") or args.get("source") or "",
+                                   args.get("csv_file") or args.get("target") or "",
+                                   args.get("column") or "image_link")
+
         if name == "run_cmd":
             cmd = str(args.get("cmd", "")).strip()
             if not cmd:

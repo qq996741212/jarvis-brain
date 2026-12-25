@@ -98,7 +98,9 @@ python fetch_model.py        # 或双击「拉取本地模型.bat」
 
 ## 工具
 
-`run_cmd`、`read_file`、`write_file`、`list_dir`、`web_fetch`、`remember`、`screenshot`、`list_window`、`click_text`
+`run_cmd`、`read_file`、`write_file`、`list_dir`、`web_fetch`、`remember`、`screenshot`、`list_window`、`click_text`、`fill_csv_links`
+
+- `fill_csv_links(links_file, csv_file, column="image_link")`：把 xlsx/csv/txt 里的 http(s) 链接逐条填进目标 csv —— 按第一行数据做模板补行、`id` 列接着现有最大编号往下排、已有链接跳过、改前自动备份 `.bak-时间戳`、写回 UTF-8(BOM)。文件名写错一点（如「QQ5表格.csv」）会在同目录/桌面按名字片段（QQ5）模糊匹配到真文件。实测：「桌面里的图片链接exel表格里的数据，粘贴到QQ5表格里去」→ `fill_csv_links` → 6 行补到 118 行、118 条唯一链接，再问一次直接回「已经有了，不用再填」
 
 - 危险命令（del/rm/format/shutdown/reg delete…）和覆盖已有文件会先弹确认卡片
 - `list_window` / `click_text` 走 UIAutomation；Chromium/Electron 类应用（包括 Hermes 和三秋自己）默认不向 UIA 暴露控件树，读不到时返回「没读到可点击控件」，这是真实现象，不是报错
