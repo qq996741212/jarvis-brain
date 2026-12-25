@@ -677,6 +677,25 @@ def _ollama_url(base, path):
     return b + path
 
 
+def local_models():
+    """本机 Ollama 里已装的模型（给模型菜单列出来），失败返回 []。"""
+    try:
+        base = get_cfg().get("base") or ""
+        url = _ollama_url(base, "/api/tags") if is_ollama_base(base) else "http://127.0.0.1:11434/api/tags"
+        with urllib.request.urlopen(url, timeout=3) as r:
+            data = json.loads(r.read().decode("utf-8", "ignore"))
+        out = []
+        for m in data.get("models") or []:
+            name = m.get("name") or ""
+            if not name:
+                continue
+            out.append({"name": name, "size": m.get("size") or 0,
+                        "modified": m.get("modified_at") or ""})
+        return out
+    except Exception:
+        return []
+
+
 def _ollama_tool_calls(tcs):
     """Ollama 的 tool_calls（arguments 是 dict）→ OpenAI 兼容格式（arguments 是 JSON 串）。"""
     out = []
@@ -1151,6 +1170,8 @@ class H(BaseHTTPRequestHandler):
             return self._file(SCREEN, "image/jpeg")
         if p == "/api/ping":
             return self._send(200, {"ok": True, "time": time.time()})
+        if p == "/api/models":
+            return self._send(200, {"models": local_models()})
         if p == "/api/state":
             cfg = get_cfg()
             skills = []

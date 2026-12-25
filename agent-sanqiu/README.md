@@ -109,6 +109,7 @@ python fetch_model.py        # 或双击「拉取本地模型.bat」
 | --- | --- | --- |
 | GET | `/api/ping` | 存活探针 |
 | GET | `/api/state` | 配置、会话、技能、记忆、工具清单 |
+| GET | `/api/models` | 本机 Ollama 已装模型清单（模型菜单按它列出本地 jarvis 各版本） |
 | POST | `/api/config` | 保存 base/model/key（key 留空不改） |
 | POST | `/api/test` | 测试模型连通性 |
 | POST | `/api/sessions` | 保存会话 |

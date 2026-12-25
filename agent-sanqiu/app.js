@@ -5,13 +5,27 @@ const SAN = window.sanqiu || null;
 
 const PRESETS = [
   { name: '贾维斯本地 brain', base: 'http://127.0.0.1:11434/v1', model: 'jarvis-brain' },
-  { name: '贾维斯本地 brain v2', base: 'http://127.0.0.1:11434/v1', model: 'jarvis-brain-v2' },
   { name: 'DeepSeek', base: 'https://api.deepseek.com/v1', model: 'deepseek-chat' },
   { name: 'DeepSeek R1', base: 'https://api.deepseek.com/v1', model: 'deepseek-reasoner' },
   { name: 'OpenAI', base: 'https://api.openai.com/v1', model: 'gpt-4o' },
   { name: 'OpenRouter', base: 'https://openrouter.ai/api/v1', model: 'openai/gpt-4o-mini' },
   { name: '硅基流动', base: 'https://api.siliconflow.cn/v1', model: 'deepseek-ai/DeepSeek-V3' },
 ];
+
+// 本机 Ollama 里已装的 jarvis 模型（/api/models 动态取，按时间新→旧）
+let localPresets = [];
+function setLocalModels(models) {
+  const jarvis = (models || []).filter((m) => /jarvis/i.test(m.name || ''))
+    .sort((a, b) => String(b.modified || '').localeCompare(String(a.modified || '')));
+  localPresets = jarvis.map((m, i) => ({
+    name: (i === 0 ? '本地最新 · ' : '本地 · ') + m.name.replace(/:latest$/, ''),
+    base: 'http://127.0.0.1:11434/v1', model: m.name, local: true,
+  }));
+}
+function allPresets() {
+  const localNames = new Set(localPresets.map((p) => p.model));
+  return localPresets.concat(PRESETS.filter((p) => !localNames.has(p.model)));
+}
 
 let pendingFiles = [];   // 已拖入/粘贴/选择的附件路径（下一条消息带上）
 
@@ -485,6 +499,7 @@ function runPaletteSel() {
 
 /* ---------------------------------------------------------------- 设置 */
 function openSettings() {
+  api('/api/models').then((r) => { setLocalModels(r && r.models); renderPresets(); }).catch(() => {});
   $('#cfgBase').value = state.cfg.base || '';
   $('#cfgModel').value = state.cfg.model || '';
   $('#cfgKey').value = '';
@@ -498,9 +513,10 @@ function openSettings() {
 }
 function closeSettings() { $('#settings').classList.remove('on'); }
 function renderPresets() {
-  $('#presets').innerHTML = PRESETS.map((p, i) => `<button data-i="${i}">${esc(p.name)}</button>`).join('');
+  const list = allPresets();
+  $('#presets').innerHTML = list.map((p, i) => `<button data-i="${i}">${esc(p.name)}</button>`).join('');
   $$('#presets button').forEach((b) => {
-    const p = PRESETS[+b.dataset.i];
+    const p = list[+b.dataset.i];
     b.classList.toggle('on', p.base === state.cfg.base && p.model === state.cfg.model);
     b.onclick = () => { $('#cfgBase').value = p.base; $('#cfgModel').value = p.model; renderPresets(); };
   });
@@ -521,7 +537,7 @@ async function saveConfig() {
 function openModelMenu(anchor) {
   const menu = $('#modelMenu');
   const cur = state.cfg;
-  menu.innerHTML = PRESETS.map((p) => `<button class="menu-item ${p.base === cur.base && p.model === cur.model ? 'on' : ''}" data-base="${esc(p.base)}" data-model="${esc(p.model)}">
+  menu.innerHTML = allPresets().map((p) => `<button class="menu-item ${p.base === cur.base && p.model === cur.model ? 'on' : ''}" data-base="${esc(p.base)}" data-model="${esc(p.model)}">
       <span>${esc(p.name)}</span><span class="tag">${esc(p.model)}</span></button>`).join('')
     + '<div class="menu-sep"></div>' + '<button class="menu-item" id="mmSettings"><span>自定义…</span><span class="tag">设置</span></button>';
   const r = anchor.getBoundingClientRect();
@@ -632,6 +648,7 @@ function bind() {
 async function boot() {
   applyTheme();
   bind();
+  api('/api/models').then((r) => { setLocalModels(r && r.models); }).catch(() => {});
   if (SAN && SAN.info) state.info = await SAN.info().catch(() => ({}));
   $('#verText').textContent = state.info.version ? 'v' + state.info.version : '';
   try {
