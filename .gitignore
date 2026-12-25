@@ -1,0 +1,37 @@
+# Python 虚拟环境
+.venv/
+
+# 训练输出
+train_out*/
+jarvis-lora-adapter*/train_out*/
+
+# 日志和临时文件
+logs/
+tmpdl/
+*.log
+
+# Windows 脚本（可能包含敏感信息）
+*.ps1
+*.vbs
+*.bat
+
+# GGUF 模型文件（大文件，私有）
+*.gguf
+
+# Modelfile（可能包含敏感路径）
+Modelfile*
+Modelfile-*
+
+# HuggingFace 模型目录（大文件）
+jarvis-brain-hf*
+jarvis-brain-hf-tools*
+jarvis-brain-hf-v5*
+jarvis-brain-hf-v6pre*
+
+# 训练脚本和输出（私有）
+train_lora.py
+train_lora_persona.py
+train_out/
+
+# tools 目录（包含 llama.cpp 等第三方工具）
+tools/
