@@ -1243,10 +1243,23 @@ class H(BaseHTTPRequestHandler):
             try:
                 agent_turn(cfg, messages, emit, bool(data.get("confirm")), data.get("confirm_id"))
             except Exception as e:
-                emit({"type": "error", "error": f"{type(e).__name__}: {e}"})
+                emit({"type": "error", "error": _err_text(e)})
             return
 
         return self._send(404, {"error": "not found"})
+
+
+MODEL_RELEASE = "https://github.com/qq996741212/jarvis-brain/releases/tag/model-v5"
+
+
+def _err_text(e):
+    """把常见错误补一句人话提示：特别是本地 Ollama 没装对应模型时。"""
+    msg = "%s: %s" % (type(e).__name__, e)
+    low = msg.lower()
+    if "not found" in low and ("model" in low or "404" in low):
+        return (msg + "\n（本机 Ollama 里没有这个模型？跑 `python fetch_model.py` 会下载公开版 GGUF 并注册为 jarvis-brain；"
+                "下载页 %s）" % MODEL_RELEASE)
+    return msg
 
 
 def main():
