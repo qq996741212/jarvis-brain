@@ -35,3 +35,26 @@ train_out/
 
 # tools 目录（包含 llama.cpp 等第三方工具）
 tools/
+
+# sanqiu-agent（Electron 应用，包含 node_modules 等大文件）
+agent-sanqiu/node_modules/
+agent-sanqiu/dist/
+agent-sanqiu-data/
+agent-sanqiu/.sanqiu/
+
+# Python 缓存
+__pycache__/
+*.pyc
+
+# Electron 缓存
+.cache/
+
+# 本地配置和数据
+config.json
+memory.md
+sessions.json
+
+# 环境变量文件
+.env
+.env.local
+.env.*.local
