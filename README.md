@@ -46,24 +46,30 @@ npm start        # 或双击「诊断启动.bat」
 
 ## 二、本地模型（GGUF）
 
-权重不进 git（1.11 GB），公开版通过 GitHub Release 分发：
+权重不进 git（约 1.11 GB）。下面这块由 `tools/publish_public_model.py` 自动维护，元数据在 [`models.json`](models.json)：
+
+<!-- MODEL-BLOCK:START -->
+公开版通过 GitHub Release 分发（权重不进 git，约 1.11 GB）：
 
 | 版本 | 状态 | 下载 |
 | --- | --- | --- |
 | **v5** | 当前公开的最新版 | [model-v5](https://github.com/qq996741212/jarvis-brain/releases/tag/model-v5)：`jarvis-brain-v5-q4.gguf` + `.sha256` + `Modelfile-v5` |
 | v6、v7 | 最新两版，仅作者自用 | 不公开 |
-| v4 及更早 | 已公开过，需要再发 | 提 issue |
+| v4、v2、v1 | 更早版本（未单独发布） | 需要再发请提 issue |
 
-**分发规则**：最新两版只留自用；从倒数第三版起公开，以后每训练出一个新版本就公开 v(n-2) 及更早。
+**分发规则**：最新两版（目前 v6、v7）只留自用；从倒数第三版起公开，以后每训练出一个新版本就自动公开 v(n-2) 及更早。
+
+当前公开版元数据在 [`models.json`](models.json)，`fetch_model.py` 就按它拉取。
+<!-- MODEL-BLOCK:END -->
 
 **一条命令装好本地模型**（下载 → 校验 sha256 → `ollama create`）：
 
 ```bash
 cd agent-sanqiu
-python fetch_model.py          # 或双击「拉取本地模型.bat」；默认拉到 v5 并注册为 jarvis-brain
+python fetch_model.py          # 或双击「拉取本地模型.bat」；按 models.json 拉最新公开版并注册为 jarvis-brain
 ```
 
-也可以手动：下 gguf 和 `Modelfile-v5` 到同一目录，`ollama create jarvis-brain -f Modelfile-v5`，然后 `ollama run jarvis-brain "你好"` 确认能跑。
+也可以手动：下 gguf 和对应 `Modelfile-vN` 到同一目录，`ollama create jarvis-brain -f Modelfile-vN`，然后 `ollama run jarvis-brain "你好"` 确认能跑。
 
 模型版本、参数、训练细节见 [AGENT_CONFIG.md](AGENT_CONFIG.md)。
 

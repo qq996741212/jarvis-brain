@@ -2,12 +2,13 @@
 """拉取公开版 jarvis-brain GGUF 并在本机 Ollama 里注册为模型。
 
 用法：
-    python fetch_model.py                 # 默认拉 v5，注册为 jarvis-brain
+    python fetch_model.py                 # 按 models.json 拉最新公开版，注册为 jarvis-brain
     python fetch_model.py --name jarvis-brain-v5
     python fetch_model.py --url <gguf 直链> --sha256 <校验值> --modelfile-url <Modelfile 直链>
 
 只用 Python 标准库。需要本机已装 Ollama 并可用 `ollama` 命令。
 本仓库只公开倒数第三版及更早的 GGUF；最新两版仅作者自用，不提供下载。
+公开版信息来自仓库根目录的 models.json（每次发布自动更新），拉不到时回退到内置的 v5。
 """
 import argparse
 import hashlib
@@ -15,8 +16,11 @@ import os
 import shutil
 import subprocess
 import sys
+import json
 import urllib.request
 
+REPO_RAW = "https://raw.githubusercontent.com/qq996741212/jarvis-brain/master"
+META_URL = REPO_RAW + "/models.json"
 RELEASE = "https://github.com/qq996741212/jarvis-brain/releases/download/model-v5"
 DEFAULT_URL = RELEASE + "/jarvis-brain-v5-q4.gguf"
 DEFAULT_SHA_URL = RELEASE + "/jarvis-brain-v5-q4.gguf.sha256"
@@ -69,6 +73,28 @@ def sha256_of(path):
     return h.hexdigest()
 
 
+def fetch_meta():
+    """从仓库 models.json 取当前公开版（自动随发布更新）；失败返回 {}。"""
+    try:
+        req = urllib.request.Request(bust(META_URL), headers={"User-Agent": "curl/8.5.0"})
+        with urllib.request.urlopen(req, timeout=20) as r:
+            m = json.loads(r.read().decode("utf-8"))
+        if m.get("release_tag") and m.get("gguf"):
+            return m
+    except Exception as e:
+        log("（没取到 models.json：%s，用内置默认值）" % e)
+    return {}
+
+
+def urls_from_meta(meta):
+    if not meta:
+        return DEFAULT_URL, DEFAULT_SHA_URL, DEFAULT_MODELFILE_URL
+    base = "https://github.com/qq996741212/jarvis-brain/releases/download/" + meta["release_tag"]
+    return (base + "/" + meta["gguf"],
+            base + "/" + (meta.get("sha256_file") or (meta["gguf"] + ".sha256")),
+            base + "/" + (meta.get("modelfile") or "Modelfile"))
+
+
 def fetch_expected_sha(sha_url):
     req = urllib.request.Request(sha_url, headers={"User-Agent": "curl/8.5.0"})
     with urllib.request.urlopen(req, timeout=30) as r:
@@ -78,18 +104,26 @@ def fetch_expected_sha(sha_url):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dir", default=DEFAULT_DIR)
-    ap.add_argument("--url", default=DEFAULT_URL)
+    ap.add_argument("--url", default=None)
     ap.add_argument("--sha256", default="")
-    ap.add_argument("--sha-url", default=DEFAULT_SHA_URL)
-    ap.add_argument("--modelfile-url", default=DEFAULT_MODELFILE_URL)
+    ap.add_argument("--sha-url", default=None)
+    ap.add_argument("--modelfile-url", default=None)
     ap.add_argument("--name", default=DEFAULT_NAME, help="注册到 Ollama 的模型名")
     args = ap.parse_args()
+
+    meta = fetch_meta()
+    if meta:
+        log("公开版：%s（%s）" % (meta.get("release_tag"), meta.get("gguf")))
+    d_url, d_sha, d_mf = urls_from_meta(meta)
+    args.url = args.url or d_url
+    args.sha_url = args.sha_url or d_sha
+    args.modelfile_url = args.modelfile_url or d_mf
 
     os.makedirs(args.dir, exist_ok=True)
     gguf = os.path.join(args.dir, os.path.basename(args.url.split("?")[0]))
     mf_path = os.path.join(args.dir, "Modelfile")
 
-    expected = args.sha256
+    expected = args.sha256 or (meta.get("gguf_sha256", "") if args.url == d_url else "")
     if not expected:
         try:
             expected = fetch_expected_sha(args.sha_url)

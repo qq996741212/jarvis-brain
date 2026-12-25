@@ -3,7 +3,7 @@ chcp 65001 >nul
 cd /d "%~dp0"
 title 拉取 jarvis-brain 本地模型
 echo 会从 GitHub Release 下载公开版 GGUF（约 1.11 GB），校验后注册到本机 Ollama。
-echo 最新两版仅作者自用，不提供下载；本脚本拉取的是公开的最新版本（v5）。
+echo 最新两版仅作者自用，不提供下载；本脚本按 models.json 拉取当前公开版。
 echo.
 where python >nul 2>nul
 if errorlevel 1 (

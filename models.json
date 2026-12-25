@@ -1,0 +1,19 @@
+{
+  "policy": "最新两版自用（private），公开 v(n-2) 及更早",
+  "public_version": 5,
+  "release_tag": "model-v5",
+  "gguf": "jarvis-brain-v5-q4.gguf",
+  "sha256_file": "jarvis-brain-v5-q4.gguf.sha256",
+  "modelfile": "Modelfile-v5",
+  "gguf_sha256": "5057a8f4f79d97d935edb2aadb36c6e71aede0e2f1ce52da8b2a5c8ff5aad902",
+  "gguf_bytes": 1107414688,
+  "versions": [
+    1,
+    2,
+    4,
+    5,
+    6,
+    7
+  ],
+  "published_at": "2026-12-25"
+}

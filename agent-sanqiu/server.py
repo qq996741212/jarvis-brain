@@ -1249,7 +1249,7 @@ class H(BaseHTTPRequestHandler):
         return self._send(404, {"error": "not found"})
 
 
-MODEL_RELEASE = "https://github.com/qq996741212/jarvis-brain/releases/tag/model-v5"
+MODEL_RELEASES = "https://github.com/qq996741212/jarvis-brain/releases"
 
 
 def _err_text(e):
@@ -1258,7 +1258,7 @@ def _err_text(e):
     low = msg.lower()
     if "not found" in low and ("model" in low or "404" in low):
         return (msg + "\n（本机 Ollama 里没有这个模型？跑 `python fetch_model.py` 会下载公开版 GGUF 并注册为 jarvis-brain；"
-                "下载页 %s）" % MODEL_RELEASE)
+                "公开版在 %s 里 tag 为 model-vN 的那个 release）" % MODEL_RELEASES)
     return msg
 
 
