@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="zh" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>三秋</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="app">
+  <!-- 顶栏：透明可拖拽 -->
+  <div id="titlebar">
+    <div class="tb-left">
+      <img src="logo.png" alt="" class="tb-logo"><span class="tb-name">三秋</span>
+      <span class="tb-tag">本机</span>
+    </div>
+    <div class="tb-center" id="tbTitle"></div>
+    <div class="tb-right">
+      <button class="tb-btn" id="paletteBtn" title="命令面板 (Ctrl+K)">Ctrl K</button>
+      <button class="tb-btn" id="themeBtn" title="切换深浅色">◐</button>
+      <div class="wincontrols" id="wincontrols">
+        <button data-act="minimize" title="最小化">‒</button>
+        <button data-act="maximize" title="最大化">▢</button>
+        <button data-act="close" class="close" title="关闭">✕</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="body">
+    <!-- 最左：图标轨道 -->
+    <nav id="rail">
+      <button class="rail-btn on" data-view="chat" title="对话">
+        <svg viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-4.6 3.4c-.5.4-1.4.1-1.4-.7V16H6.5"/><path d="M8 8h8M8 11.5h5"/></svg>
+        <span>对话</span>
+      </button>
+      <button class="rail-btn" data-view="agents" title="智能体">
+        <svg viewBox="0 0 24 24"><rect x="5" y="8" width="14" height="11" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01M9 16.5h6"/></svg>
+        <span>智能体</span>
+      </button>
+      <button class="rail-btn" data-view="routines" title="例行任务">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l2.5 2.5"/></svg>
+        <span>例行</span>
+      </button>
+      <button class="rail-btn" data-view="library" title="资源库">
+        <svg viewBox="0 0 24 24"><path d="M5 6.5A2.5 2.5 0 0 1 7.5 4H19v14H7.5A2.5 2.5 0 0 0 5 20.5z"/><path d="M5 6.5v14"/></svg>
+        <span>资源库</span>
+      </button>
+      <button class="rail-btn" data-view="memory" title="记忆">
+        <svg viewBox="0 0 24 24"><path d="M12 20s-7-4.3-7-9.5A3.8 3.8 0 0 1 12 7a3.8 3.8 0 0 1 7 3.5C19 15.7 12 20 12 20z"/></svg>
+        <span>记忆</span>
+      </button>
+      <div class="rail-sp"></div>
+      <button class="rail-btn" id="openSettings" title="设置 (Ctrl+,)">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v.1a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+        <span>设置</span>
+      </button>
+    </nav>
+
+    <!-- 会话侧栏 -->
+    <aside id="sidebar">
+      <button id="newBtn">
+        <span class="plus">＋</span> 新对话
+        <kbd>Ctrl N</kbd>
+      </button>
+      <div class="search">
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg>
+        <input id="searchInput" placeholder="搜索对话…" spellcheck="false">
+      </div>
+      <div id="sessionList"></div>
+      <div class="side-foot">
+        <div class="conn"><i id="connDot" class="dot"></i><span id="connText">连接中…</span></div>
+        <span class="ver" id="verText"></span>
+      </div>
+    </aside>
+
+    <!-- 主区 -->
+    <main id="main">
+      <!-- 对话视图 -->
+      <section id="chatView" class="view on">
+        <header id="chatHeader">
+          <div class="ch-title" id="chatTitle">新对话</div>
+          <div class="ch-meta">
+            <button id="modelBtn" class="pill" title="切换模型"><i class="dot green"></i><span id="modelName">…</span><span class="caret">▾</span></button>
+          </div>
+        </header>
+        <div id="chatScroll">
+          <div id="chat"></div>
+        </div>
+        <div id="composerWrap">
+          <div id="composer">
+            <div id="attachRow"></div>
+            <textarea id="input" rows="1" placeholder="向贾维斯提问…  可拖入/粘贴文件 · Enter 发送 · Shift+Enter 换行"></textarea>
+            <div class="composer-bar">
+              <div class="cb-left">
+                <button class="cbtn" id="attachBtn" title="添加文件（也可以直接拖进窗口或 Ctrl+V 粘贴）">＋</button>
+                <span class="approval" id="approvalHint">危险操作会先询问</span>
+              </div>
+              <div class="cb-right">
+                <span class="ctx" id="ctxHint"></span>
+                <button id="send" title="发送">↑</button>
+              </div>
+            </div>
+          </div>
+          <div class="footnote">Enter 发送 · Shift+Enter 换行 · Ctrl+K 命令面板 · Ctrl+N 新对话</div>
+        </div>
+      </section>
+
+      <!-- 其它视图 -->
+      <section id="panelView" class="view">
+        <div id="panel"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- 命令面板 -->
+  <div id="palette" class="overlay">
+    <div class="palette-box">
+      <input id="paletteInput" placeholder="输入命令或搜索对话…">
+      <div id="paletteList"></div>
+    </div>
+  </div>
+
+  <!-- 设置 -->
+  <div id="settings" class="overlay">
+    <div class="settings-box">
+      <div class="set-head">
+        <div class="set-tabs">
+          <button data-tab="model" class="on">模型</button>
+          <button data-tab="look">外观</button>
+          <button data-tab="about">关于</button>
+        </div>
+        <button class="x" id="setClose">✕</button>
+      </div>
+      <div class="set-body">
+        <div class="tab on" data-tab="model">
+          <label>服务商预设</label>
+          <div class="presets" id="presets"></div>
+          <label>接口 Base URL</label>
+          <input id="cfgBase" spellcheck="false" placeholder="https://api.deepseek.com/v1">
+          <label>模型</label>
+          <input id="cfgModel" spellcheck="false" placeholder="deepseek-chat">
+          <label>API Key<span class="sub">只存本机，留空表示不改</span></label>
+          <input id="cfgKey" type="password" placeholder="sk-…">
+          <div class="set-actions">
+            <button class="btn primary" id="saveCfg">保存</button>
+            <button class="btn" id="testCfg">测试连接</button>
+            <span class="testRes" id="testRes"></span>
+          </div>
+        </div>
+        <div class="tab" data-tab="look">
+          <label>主题</label>
+          <div class="seg" id="themeSeg">
+            <button data-theme="dark">深色</button>
+            <button data-theme="light">浅色</button>
+            <button data-theme="system">跟随系统</button>
+          </div>
+          <p class="hint">深色沿用 Hermes 的藏青底；浅色是同一套色板的亮色版。</p>
+        </div>
+        <div class="tab" data-tab="about">
+          <div class="about-row"><span>版本</span><b id="aboutVer">—</b></div>
+          <div class="about-row"><span>数据目录</span><b id="aboutData" class="mono">—</b></div>
+          <div class="about-row"><span>日志</span><b id="aboutLog" class="mono">—</b></div>
+          <p class="hint">三秋是自家做的桌面壳：Electron 无边框窗口 + Python 标准库工具层。界面布局参考 Hermes Desktop。</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 模型快速切换 -->
+  <div id="modelMenu" class="menu"></div>
+  <div id="toast"></div>
+</div>
+<script src="app.js"></script>
+</body>
+</html>

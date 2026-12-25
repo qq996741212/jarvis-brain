@@ -1,0 +1,94 @@
+# 三秋 1.0.0
+
+照 Hermes Desktop 的壳做的自家桌面 agent：Electron 无边框窗口 + 网页界面（`index.html`/`app.css`/`app.js`）+ Python 标准库工具层（`server.py`）。
+参考 `sanqiu-exe-v12.zip` 的意图（贾维斯 + 毛玻璃 + 设置里填接口/模型/Key），按 Hermes 桌面端的布局和质感重做，并且核心链路已经实测跑通。
+
+## 用法
+
+- 开发运行：双击 `诊断启动.bat`，或在本目录 `npm start`
+- 打包单文件 EXE：双击 `打包EXE.bat`（或 `npm run dist`），产物 `dist\三秋-1.0.0.exe`（约 75 MB）
+- 已打包好的可执行文件就在 `dist\三秋-1.0.0.exe`
+- 打包后的 EXE 双击即用，不需要装 Node；只需要本机有可用的 Python 3（3.10+）
+
+## 界面（对照 Hermes Desktop）
+
+- 标题栏：三秋 logo、当前会话名、命令面板（Ctrl+K）、深浅色切换、最小化/最大化/关闭
+- 最左图标轨：对话 / 智能体 / 例行 / 资源库 / 记忆 / 设置
+- 会话侧栏：新对话（Ctrl+N）、搜索、按今天/昨天/最近 7 天分组的会话列表、底部「工具层在线」状态和版本号
+- 对话区：用户气泡、贾维斯头像、工具卡片（可展开看输出）、流式打字、代码块/标题/列表的 Markdown 渲染、危险操作确认卡片
+- 输入框：Enter 发送 / Shift+Enter 换行 / 自动长高，`/new` `/clear` `/model` `/theme` `/memory` `/settings` `/help`
+- 设置弹层（Ctrl+,）：模型（服务商预设、Base URL、模型、Key、测试连接）、外观（深色/浅色/跟随系统）、关于（版本、数据目录、日志路径）
+- 模型下拉：点右上角模型胶囊快速切换预设
+- 面板页：智能体（工具清单、系统提示）、记忆（memory.md 原文）、资源库（技能、工具说明、数据目录）
+
+## 对话长度 / 上限说明
+
+- 三秋 本身不限输入长度：输入框无 maxlength，历史整段发给模型；只保留最近 60 个会话。
+- 工具输出有截断：`run_cmd` 留最后 4000 字、`read_file` / `web_fetch` 前 8000 字、`list_window` 2000 字；喂给模型的长期记忆前 4000 字、每个技能前 2000 字。
+- 真正的限制在本地模型：jarvis-brain 的 Modelfile `num_predict 140`（回复最多约 140 token）；Ollama 运行时 context 4096（模型本身支持 40960），实测约 1.8 万字上下文时模型答不出来。
+- 小模型不会返回结构化 `tool_calls`，会把调用写成 `<tool_call>{"name":..,"arguments":{..}}</tool_call>` 文本（还可能把同一调用重复吐 4 次）。`server.py` 做了兜底：流式时扣住这段 XML，结束时解析成 tool_calls；同参数调用去重；全是重复调用时直接收尾；执行完工具再问模型时发 `delta_reset` 让前端清掉上一段文字。
+
+## 本地模型（jarvis-brain）
+
+默认配置已切回本机 Ollama 的蒸馏模型：`base = http://127.0.0.1:11434/v1`，`model = jarvis-brain`（Key 留空也可以，本机地址放行）。设置里的预设带 `贾维斯本地 brain` / `贾维斯本地 brain v2` 两个（v2 现在与 jarvis-brain 同一个模型）。
+
+本地分支（`server.py`）现在这样调模型，也配套修了 jarvis-brain 本身（`C:\Users\li\jarvis-brain\README.md` 有训练细节）：
+
+- **走原生 `POST /api/chat` + `think: false`**：关掉 Qwen3 思考通道，回复直接进 `content`，不会再出现「整段话在 reasoning 里、content 为空」或把「好的，用户让我…」这种自我分析泄进正文。
+- **不传 `tools`，改用 system 末尾的【可用工具】文本协议**（`tool_protocol_text()`，与 jarvis-brain 训练数据同一份文字）：模型自己写 `<tool_call>\n{"name": ..., "arguments": {...}}\n</tool_call>`。流式时 `_TextFilter` 把这段扣住不给前端看，`_finalize_msg` 再解析成 tool_calls 执行；`SANQIU_OLLAMA_TOOLS=1` 可切回结构化 tools 传参。
+- **工具调用能力来自 LoRA 续训**：jarvis-brain 用 `scripts/gen_tool_data.py` 生成的 218 条工具对话 + 218 条「先闲聊再要工具」的多轮样本续训过，问「运行命令 echo hi 并告诉我输出 / 看看桌面有什么文件 / 截个屏 / 记住… / 现在几点」都会真的调工具。
+- **稳定化兜底**：同参数调用去重（模型常一口气重复 4 次）、重复时不再多画工具卡片、连续两轮重复就收尾；`_collapse_repeat` 折叠模型重复两遍的同一句话；`_resolve_path` 兜住 `Desktop` / `桌面` / `\\Users\\li\\Desktop` 这类写法；危险命令照常调用工具、由服务端弹确认。
+- Ollama 需在跑（`ollama serve`，默认 127.0.0.1:11434）。
+- 效果：全新会话里「运行命令 echo hi 并告诉我输出」→ `run_cmd{"cmd":"echo hi"}` → 「先生，命令已经执行，输出是 hi。」；闲聊「你好，你是谁」不会乱调工具。1.7B 小模型偶尔仍会措辞不稳（如 `time` 忘了带 `/t`），复杂任务可临时切 DeepSeek。
+
+## 文字发糊的处理（本机实测）
+
+这台机（RTX 3060 Ti，驱动 32.0.16.2147）上 Chromium 报 `bgra8OverlaySupport = SOFTWARE`：走硬件合成时窗口文字丢了亚像素渲染、被二次采样发糊。修法是 `main.js` 里默认 `app.disableHardwareAcceleration()`（renderer 进程带 `--disable-gpu`），需要对比时可 `SANQIU_GPU=1` 临时开回硬件加速。
+
+- 窗口用不透明（`transparent:false`，底色跟主题），透明分层窗口在 Windows 上也会让文字发虚；`SANQIU_OPAQUE=0` 可切回透明。
+- 主题偏好存 `config.json` 的 `theme` 字段（端口每次启动都变，localStorage 的 origin 跟着变存不住）。
+- 验证方法：CDP `Page.captureScreenshot` 取渲染器像素，与 `ImageGrab` 截屏逐像素比。修前屏摄 vs 渲染器均差 0.59、边缘能量 4.51 vs 4.69；修后两者完全一致（均差 0.0、4.69）。
+
+## 和 v12 的差异（都是实际踩到的坑）
+
+| 问题 | v12 | 本版 |
+| --- | --- | --- |
+| 窗口 | `transparent:true` 但没关系统边框，Windows 上并不透明；没有窗口按钮 | `frame:false` 自绘标题栏 + 最小化/最大化/关闭，深色藏青配色沿用 Hermes 的 portal 色板 |
+| 打包后找不到 server.py | 打进 asar，Python 读不到 asar | `asar:false`，并把 `icon.ico` 补进 files（v12 漏了会打包失败） |
+| 找 Python | 只认 Python312/311，本机 3.14 就报错 | 依次试 `SANQIU_PYTHON`、`python`、`py -3`、3.14~3.10、`Local\Programs\Python\Python3*`、Hermes 自带 python |
+| 端口 | 写死 18770，被占就白屏 | 每次启动挑空闲端口，等 `/api/ping` 通了才加载页面 |
+| 数据位置 | 写在程序目录，portable 每次运行解压到临时目录，配置会话每次都丢 | 统一存 `%APPDATA%\Sanqiu` |
+| 工具依赖 | 需要 pip 装 pillow + uiautomation | 纯标准库 + 系统 PowerShell（截屏 System.Drawing，控件 UIAutomation），另加 `list_dir` |
+| 文字清晰度 | 透明窗口 + 硬件合成，文字发糊 | 不透明窗口 + 软件渲染（`disableHardwareAcceleration`），屏摄与渲染器像素完全一致 |
+| 对话 | 一次性 JSON，没流式 | SSE 流式 delta + 工具事件分开推，前端边流边渲染工具卡片 |
+| 危险操作确认 | 整轮重发，可能重复执行前面的工具 | 服务端断点暂存（PENDING），确认后从那一条接着跑，不重复调模型、不重复执行 |
+| 编码 | 直接 utf-8 解码 cmd 输出，中文乱码 | utf-8 / gb18030 逐个试 |
+| 会话 | 不刷新、切不回去 | 新建/切换/删除/搜索/Ctrl+N，自动保存 |
+| 启动失败 | 白屏没提示 | 错误页 + 日志路径；日志在 `%APPDATA%\Sanqiu\sanqiu.log` |
+
+## 数据位置
+
+`%APPDATA%\Sanqiu\`
+
+- `config.json` 接口、模型、Key（只在本机，明文）
+- `sessions.json` 会话
+- `memory.md` 长期记忆（贾维斯 `remember` 工具追加）
+- `sanqiu.log` 启动日志
+
+## 工具
+
+`run_cmd`、`read_file`、`write_file`、`list_dir`、`web_fetch`、`remember`、`screenshot`、`list_window`、`click_text`
+
+- 危险命令（del/rm/format/shutdown/reg delete…）和覆盖已有文件会先弹确认卡片
+- `list_window` / `click_text` 走 UIAutomation；Chromium/Electron 类应用（包括 Hermes 和三秋自己）默认不向 UIA 暴露控件树，读不到时返回「没读到可点击控件」，这是真实现象，不是报错
+
+## 后端接口（server.py，只监听 127.0.0.1）
+
+| 方法 | 路径 | 作用 |
+| --- | --- | --- |
+| GET | `/api/ping` | 存活探针 |
+| GET | `/api/state` | 配置、会话、技能、记忆、工具清单 |
+| POST | `/api/config` | 保存 base/model/key（key 留空不改） |
+| POST | `/api/test` | 测试模型连通性 |
+| POST | `/api/sessions` | 保存会话 |
+| POST | `/api/chat` | 一轮对话，SSE：`delta` / `tool` / `tool_result` / `confirm` / `done` / `error` |

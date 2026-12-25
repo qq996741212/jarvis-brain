@@ -1,0 +1,47 @@
+{
+  "name": "sanqiu-agent",
+  "productName": "三秋",
+  "version": "1.0.0",
+  "description": "三秋 - Hermes 风格毛玻璃桌面 agent（Electron 外壳 + Python 工具层）",
+  "main": "main.js",
+  "author": "sanqiu",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win portable --x64"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.sanqiu.agent",
+    "productName": "三秋",
+    "asar": false,
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "server.py",
+      "index.html",
+      "app.css",
+      "app.js",
+      "skills/**",
+      "package.json",
+      "logo.png",
+      "icon.ico"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        }
+      ],
+      "icon": "icon.ico",
+      "artifactName": "三秋-${version}.exe"
+    }
+  }
+}
