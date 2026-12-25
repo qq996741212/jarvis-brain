@@ -48,9 +48,18 @@
 
 ## 本地模型（Ollama）
 
+公开版 GGUF 在 [Release model-v5](https://github.com/qq996741212/jarvis-brain/releases/tag/model-v5)（最新两版 v6/v7 仅作者自用，不公开）。一条命令装好：
+
+```bash
+python fetch_model.py          # 下载 → 校验 sha256 → ollama create jarvis-brain
+```
+
+手动装：
+
 ```bash
 ollama serve                      # 默认 127.0.0.1:11434
-ollama list                       # 看模型名，需与 config.json 的 model 一致
+ollama create jarvis-brain -f Modelfile-v5   # gguf 与 Modelfile 放同一目录
+ollama list                       # 模型名需与 config.json 的 model 一致
 curl http://127.0.0.1:11434/api/tags
 ```
 

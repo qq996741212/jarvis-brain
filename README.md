@@ -44,18 +44,30 @@ npm start        # 或双击「诊断启动.bat」
 
 **本机数据**（不会进仓库）：`%APPDATA%\Sanqiu\` —— `config.json`（接口/模型/Key）、`sessions.json`、`memory.md`、`sanqiu.log`。
 
-## 二、本地模型
+## 二、本地模型（GGUF）
 
-仓库不含模型权重（太大，见 [NOTICE.md](NOTICE.md)）。用 Ollama 拉取或自行训练：
+权重不进 git（1.11 GB），公开版通过 GitHub Release 分发：
+
+| 版本 | 状态 | 下载 |
+| --- | --- | --- |
+| **v5** | 当前公开的最新版 | [model-v5](https://github.com/qq996741212/jarvis-brain/releases/tag/model-v5)：`jarvis-brain-v5-q4.gguf` + `.sha256` + `Modelfile-v5` |
+| v6、v7 | 最新两版，仅作者自用 | 不公开 |
+| v4 及更早 | 已公开过，需要再发 | 提 issue |
+
+**分发规则**：最新两版只留自用；从倒数第三版起公开，以后每训练出一个新版本就公开 v(n-2) 及更早。
+
+**一条命令装好本地模型**（下载 → 校验 sha256 → `ollama create`）：
 
 ```bash
-ollama pull <你的模型名>          # 或从网盘/HuggingFace 拿 gguf 后 ollama create
-ollama run jarvis-brain "你好"     # 确认本机模型能跑
+cd agent-sanqiu
+python fetch_model.py          # 或双击「拉取本地模型.bat」；默认拉到 v5 并注册为 jarvis-brain
 ```
 
-模型下载与训练细节见 [AGENT_CONFIG.md](AGENT_CONFIG.md)。
+也可以手动：下 gguf 和 `Modelfile-v5` 到同一目录，`ollama create jarvis-brain -f Modelfile-v5`，然后 `ollama run jarvis-brain "你好"` 确认能跑。
+
+模型版本、参数、训练细节见 [AGENT_CONFIG.md](AGENT_CONFIG.md)。
 
 ## 三、许可
 
-公开部分：文档、AGENT 源码、配置模板（MIT）。
-私有内容：模型权重、训练数据、LoRA 适配器、训练脚本。详见 [NOTICE.md](NOTICE.md)。
+公开部分：文档、AGENT 源码（MIT）、**倒数第三版及更早**的模型权重（GGUF，见上）。
+私有内容：**最新两版**模型权重、训练数据、LoRA 适配器、训练脚本。详见 [NOTICE.md](NOTICE.md)。

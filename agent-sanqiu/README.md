@@ -21,6 +21,14 @@
 
 模型：默认走本机 Ollama 的 `jarvis-brain`（`http://127.0.0.1:11434/v1`，Key 留空即可）。没装本地模型时，点左下角「设置」换别的 OpenAI 兼容服务商，或在 `config.json` 里填 base / model / key。
 
+**装本地模型（公开版 GGUF）**：
+
+```bash
+python fetch_model.py        # 或双击「拉取本地模型.bat」
+```
+
+会从 [Release model-v5](https://github.com/qq996741212/jarvis-brain/releases/tag/model-v5) 下载 `jarvis-brain-v5-q4.gguf`（约 1.11 GB），校验 sha256，再 `ollama create jarvis-brain -f Modelfile`。最新两版（v6、v7）仅作者自用，不公开；以后每出新版就公开 v(n-2)。手动装：把 gguf 和 `Modelfile-v5` 放同目录，`ollama create jarvis-brain -f Modelfile-v5`。
+
 ## 界面（对照 Hermes Desktop）
 
 - 标题栏：三秋 logo、当前会话名、命令面板（Ctrl+K）、深浅色切换、最小化/最大化/关闭
