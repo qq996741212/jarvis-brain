@@ -43,8 +43,7 @@ def bust(url):
 
 def download(url, dst, show_progress=True):
     tmp = dst + ".part"
-    req = urllib.request.Request(bust(url), headers={"User-Agent": "curl/8.5.0"})
-    with urllib.request.urlopen(req, timeout=60) as resp:
+    with open_retry(url, timeout=60) as resp:
         total = int(resp.headers.get("Content-Length") or 0)
         done = 0
         last = 0
@@ -73,11 +72,25 @@ def sha256_of(path):
     return h.hexdigest()
 
 
+def open_retry(url, timeout=60, tries=4, method=None):
+    """网络抖动 / 代理 503 重试。"""
+    import time
+    last = None
+    for i in range(tries):
+        try:
+            req = urllib.request.Request(bust(url), headers={"User-Agent": "curl/8.5.0"}, method=method)
+            return urllib.request.urlopen(req, timeout=timeout)
+        except Exception as e:
+            last = e
+            if i < tries - 1:
+                time.sleep(2 + 3 * i)
+    raise last
+
+
 def fetch_meta():
     """从仓库 models.json 取当前公开版（自动随发布更新）；失败返回 {}。"""
     try:
-        req = urllib.request.Request(bust(META_URL), headers={"User-Agent": "curl/8.5.0"})
-        with urllib.request.urlopen(req, timeout=20) as r:
+        with open_retry(META_URL, timeout=20) as r:
             m = json.loads(r.read().decode("utf-8"))
         if m.get("release_tag") and m.get("gguf"):
             return m
@@ -96,8 +109,7 @@ def urls_from_meta(meta):
 
 
 def fetch_expected_sha(sha_url):
-    req = urllib.request.Request(sha_url, headers={"User-Agent": "curl/8.5.0"})
-    with urllib.request.urlopen(req, timeout=30) as r:
+    with open_retry(sha_url, timeout=30) as r:
         return r.read().decode("utf-8", "ignore").split()[0].strip()
 
 
