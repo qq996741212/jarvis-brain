@@ -38,7 +38,7 @@ MEM = os.path.join(DATA, "memory.md")
 SKILLS = os.path.join(HERE, "skills")
 SCREEN = os.path.join(DATA, "screen.jpg")
 
-DEFAULTS = {"base": "https://api.deepseek.com/v1", "model": "deepseek-chat", "key": "", "theme": "dark"}
+DEFAULTS = {"base": "http://127.0.0.1:11434/v1", "model": "jarvis-brain", "key": "", "theme": "dark"}
 SYSTEM = (
     "你是先生的桌面管家「贾维斯」。称用户为先生。中文短答，先结论后解释，可以用 Markdown。"
     "你有工具可以直接操作这台电脑，不要说“我做不到/没法操作电脑”：需要查看文件、跑命令、截屏、看窗口时就直接调用对应工具。"

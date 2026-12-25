@@ -1,67 +1,68 @@
 # Jarvis Brain AGENT 配置
 
-## 模型配置
+配套 AGENT 是 `agent-sanqiu/`（三秋）。本文件说明它的配置项、数据位置和本地模型的接法。
 
-本地训练的模型配置，用于 jarvis-brain 项目。
+## 默认配置
 
-**当前模型：**
-- `Qwen3-1.7B` - 本地训练的轻量级模型
-
-**模型格式：**
-- GGUF 格式（`.gguf`）- 小文件，适合本地运行
-- HuggingFace 格式（`.safetensors`）- 大文件，需要 HuggingFace 环境
-
-## 模型下载
-
-由于模型文件较大（通常 1-10GB），不在本仓库直接提供。请按以下方式获取：
-
-### 从 HuggingFace 下载
-
-```bash
-pip install huggingface-cli
-huggingface-cli download your-username/jarvis-brain-Qwen3-1.7B --local-dir models/Qwen3-1.7B
-```
-
-### 从网盘下载
-
-- 链接: `https://example.com/jarvis-brain-models`
-- 提取码: `jarvis`
-
-### 自行训练
-
-```bash
-python train_lora.py --config configs/qwen3-1.7b-lora.yaml
-```
-
-## AGENT 配置参考
-
-以下是从 `jarvis-skydive/config.json` 中提取的核心配置：
+`agent-sanqiu/server.py` 的 `DEFAULTS`：
 
 ```json
 {
-  "voice_model": "deepseek-flash",
-  "voice_provider": "deepseek",
-  "voice_fallback_model": null,
-  "voice_fallback_provider": null,
-  "voice_direct": true,
-  "voice_direct_base": "https://api.deepseek.com",
-  "voice_toolsets": "terminal,file,web,computer_use",
-  "voice_local_brain": true
+  "base": "http://127.0.0.1:11434/v1",
+  "model": "jarvis-brain",
+  "key": "",
+  "theme": "dark"
 }
 ```
 
-## 模型目录结构
+`base` 是本机地址（`127.0.0.1` / `localhost` / `0.0.0.0`）时不用填 `key`，直接可用。
+`base` 含 `:11434` 时，后端走 Ollama 原生 `POST /api/chat` + `think: false`，并启用文本式工具协议（`<tool_call>{...}</tool_call>`）；其它地址走 OpenAI 兼容 `tools` 结构化调用。
 
+## 修改配置
+
+界面里改（左下角「设置」→ 服务商预设 / Base URL / 模型 / Key → 测试连接），或直接编辑：
+
+`%APPDATA%\Sanqiu\config.json`
+
+```json
+{"base": "http://127.0.0.1:11434/v1", "model": "jarvis-brain", "key": "", "theme": "dark"}
 ```
-models/
-├── Qwen3-1.7B/
-│   ├── model-00001-of-00002.safetensors
-│   ├── model-00002-of-00002.safetensors
-│   ├── config.json
-│   ├── tokenizer.json
-│   └── ...
+
+| 字段 | 作用 |
+| --- | --- |
+| `base` | OpenAI 兼容接口地址，结尾带 `/v1` |
+| `model` | 模型名，本地即 Ollama 里的模型名 |
+| `key` | API Key，本机地址可留空；留空保存表示不修改 |
+| `theme` | `dark` / `light` |
+
+## 环境变量
+
+| 变量 | 作用 |
+| --- | --- |
+| `SANQIU_PORT` | 后端监听端口（默认 18770；Electron 启动时自动挑空闲端口） |
+| `SANQIU_DATA` | 数据目录（默认 `%APPDATA%\Sanqiu`） |
+| `SANQIU_PYTHON` | 指定 Python 解释器路径 |
+| `SANQIU_GPU=1` | 打开硬件加速（默认关闭，避免部分 GPU 驱动下文字发虚） |
+| `SANQIU_OPAQUE=0` | 切回透明窗口（默认不透明，透明窗口文字也会发虚） |
+| `SANQIU_OLLAMA_TOOLS=1` | 走结构化 `tools` 传参（默认走文本工具协议） |
+
+## 本地模型（Ollama）
+
+```bash
+ollama serve                      # 默认 127.0.0.1:11434
+ollama list                       # 看模型名，需与 config.json 的 model 一致
+curl http://127.0.0.1:11434/api/tags
 ```
 
-## 许可
+- 模型文件（gguf 等）和训练脚本不进本仓库，见 [NOTICE.md](NOTICE.md)。
+- 本地小模型建议 `think: false`（后端已默认传），否则思考内容会挤进正文。
+- 本机模型跑不起来时，先单独验证 `curl -X POST http://127.0.0.1:11434/api/chat -d '{"model":"jarvis-brain","messages":[{"role":"user","content":"hi"}],"stream":false}'`；Ollama 报 500 多半是它的推理进程（`llama-server.exe`）缺失或路径不对，而不是 AGENT 的问题。
 
-详见 [NOTICE.md](NOTICE.md)
+## 数据位置
+
+`%APPDATA%\Sanqiu\`
+
+- `config.json` 接口、模型、Key（仅本机明文）
+- `sessions.json` 会话（最多 60 条）
+- `memory.md` 长期记忆
+- `sanqiu.log` 启动/运行日志

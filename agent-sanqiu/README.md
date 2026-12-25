@@ -5,10 +5,20 @@
 
 ## 用法
 
-- 开发运行：双击 `诊断启动.bat`，或在本目录 `npm start`
-- 打包单文件 EXE：双击 `打包EXE.bat`（或 `npm run dist`），产物 `dist\三秋-1.0.0.exe`（约 75 MB）
-- 已打包好的可执行文件就在 `dist\三秋-1.0.0.exe`
-- 打包后的 EXE 双击即用，不需要装 Node；只需要本机有可用的 Python 3（3.10+）
+环境要求：Node.js 18+（仅运行/打包时需要）、Python 3.10+（运行时必需）、Ollama + `jarvis-brain` 模型（用本地模型时需要）。
+
+1. 首次准备（在本目录执行一次）：
+   ```bash
+   npm install
+   ```
+2. 启动：
+   - 双击 `诊断启动.bat`（会先自检 Node / Python / electron，再启动并打印日志）
+   - 或命令行 `npm start`
+3. 打包成单文件 EXE（可选）：
+   - 双击 `打包EXE.bat`，或 `npm run dist`，产物 `dist\三秋-1.0.0.exe`（约 75 MB，未随仓库提交）
+   - 打包后的 EXE 双击即用，不需要装 Node；本机仍需有可用的 Python 3（3.10+）
+
+模型：默认走本机 Ollama 的 `jarvis-brain`（`http://127.0.0.1:11434/v1`，Key 留空即可）。没装本地模型时，点左下角「设置」换别的 OpenAI 兼容服务商，或在 `config.json` 里填 base / model / key。
 
 ## 界面（对照 Hermes Desktop）
 
@@ -32,7 +42,7 @@
 
 默认配置已切回本机 Ollama 的蒸馏模型：`base = http://127.0.0.1:11434/v1`，`model = jarvis-brain`（Key 留空也可以，本机地址放行）。设置里的预设带 `贾维斯本地 brain` / `贾维斯本地 brain v2` 两个（v2 现在与 jarvis-brain 同一个模型）。
 
-本地分支（`server.py`）现在这样调模型，也配套修了 jarvis-brain 本身（`C:\Users\li\jarvis-brain\README.md` 有训练细节）：
+本地分支（`server.py`）现在这样调模型，也配套修了 jarvis-brain 本身（仓库根目录的 `README.md` 有训练细节）：
 
 - **走原生 `POST /api/chat` + `think: false`**：关掉 Qwen3 思考通道，回复直接进 `content`，不会再出现「整段话在 reasoning 里、content 为空」或把「好的，用户让我…」这种自我分析泄进正文。
 - **不传 `tools`，改用 system 末尾的【可用工具】文本协议**（`tool_protocol_text()`，与 jarvis-brain 训练数据同一份文字）：模型自己写 `<tool_call>\n{"name": ..., "arguments": {...}}\n</tool_call>`。流式时 `_TextFilter` 把这段扣住不给前端看，`_finalize_msg` 再解析成 tool_calls 执行；`SANQIU_OLLAMA_TOOLS=1` 可切回结构化 tools 传参。
@@ -43,7 +53,7 @@
 
 ## 文字发糊的处理（本机实测）
 
-这台机（RTX 3060 Ti，驱动 32.0.16.2147）上 Chromium 报 `bgra8OverlaySupport = SOFTWARE`：走硬件合成时窗口文字丢了亚像素渲染、被二次采样发糊。修法是 `main.js` 里默认 `app.disableHardwareAcceleration()`（renderer 进程带 `--disable-gpu`），需要对比时可 `SANQIU_GPU=1` 临时开回硬件加速。
+部分新 NVIDIA 驱动下 Chromium 报 `bgra8OverlaySupport = SOFTWARE`：走硬件合成时窗口文字丢了亚像素渲染、被二次采样发糊。修法是 `main.js` 里默认 `app.disableHardwareAcceleration()`（renderer 进程带 `--disable-gpu`），需要对比时可 `SANQIU_GPU=1` 临时开回硬件加速。
 
 - 窗口用不透明（`transparent:false`，底色跟主题），透明分层窗口在 Windows 上也会让文字发虚；`SANQIU_OPAQUE=0` 可切回透明。
 - 主题偏好存 `config.json` 的 `theme` 字段（端口每次启动都变，localStorage 的 origin 跟着变存不住）。

@@ -14,6 +14,7 @@ tmpdl/
 *.ps1
 *.vbs
 *.bat
+!agent-sanqiu/*.bat
 
 # GGUF 模型文件（大文件，私有）
 *.gguf

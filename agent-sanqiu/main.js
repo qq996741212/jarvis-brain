@@ -25,7 +25,7 @@ process.on('uncaughtException', (e) => log('UNCAUGHT ' + (e && e.stack || e)));
 process.on('unhandledRejection', (e) => log('UNHANDLED ' + (e && e.stack || e)));
 
 // ---------- 渲染开关 ----------
-// 这台机的 NVIDIA 新驱动给 Chromium 的叠加层是 SOFTWARE（bgra8OverlaySupport=SOFTWARE），
+// 部分新 NVIDIA 驱动下 Chromium 的叠加层是 SOFTWARE（bgra8OverlaySupport=SOFTWARE），
 // 走硬件合成时窗口文字被二次采样发糊。默认关掉 GPU 加速、走软件渲染，文字才清晰。
 // SANQIU_GPU=1 可临时打开硬件加速做对比。
 if (process.env.SANQIU_GPU !== '1') {

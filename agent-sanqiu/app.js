@@ -4,13 +4,13 @@ const $$ = (s) => Array.from(document.querySelectorAll(s));
 const SAN = window.sanqiu || null;
 
 const PRESETS = [
+  { name: '贾维斯本地 brain', base: 'http://127.0.0.1:11434/v1', model: 'jarvis-brain' },
+  { name: '贾维斯本地 brain v2', base: 'http://127.0.0.1:11434/v1', model: 'jarvis-brain-v2' },
   { name: 'DeepSeek', base: 'https://api.deepseek.com/v1', model: 'deepseek-chat' },
   { name: 'DeepSeek R1', base: 'https://api.deepseek.com/v1', model: 'deepseek-reasoner' },
   { name: 'OpenAI', base: 'https://api.openai.com/v1', model: 'gpt-4o' },
   { name: 'OpenRouter', base: 'https://openrouter.ai/api/v1', model: 'openai/gpt-4o-mini' },
   { name: '硅基流动', base: 'https://api.siliconflow.cn/v1', model: 'deepseek-ai/DeepSeek-V3' },
-  { name: '贾维斯本地 brain', base: 'http://127.0.0.1:11434/v1', model: 'jarvis-brain' },
-  { name: '贾维斯本地 brain v2', base: 'http://127.0.0.1:11434/v1', model: 'jarvis-brain-v2' },
 ];
 
 let pendingFiles = [];   // 已拖入/粘贴/选择的附件路径（下一条消息带上）
