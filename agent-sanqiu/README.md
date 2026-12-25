@@ -98,7 +98,13 @@ python fetch_model.py        # 或双击「拉取本地模型.bat」
 
 ## 工具
 
-`run_cmd`、`read_file`、`write_file`、`list_dir`、`web_fetch`、`remember`、`screenshot`、`screen_ocr`、`list_window`、`click_text`、`fill_csv_links`
+**操作层（21 个）**：`run_cmd`、`read_file`、`write_file`、`list_dir`、`find_files`、`file_op`、`delete_file`、`archive`、`clipboard`、`web_fetch`、`remember`、`memo`、`git_op`、`log_tail`、`env_check`、`sys_status`、`proc`、`net`、`launch`、`batch_convert`、`alias`
+
+**眼睛与手（8 个）**：`screenshot`、`screen_ocr`、`list_window`、`click_text`、`type_text`、`hotkey`、`window`、`fill_csv_links`
+
+**本地秒答（不走大模型）**：`_fast_intent()` 在 agent_turn 入口直接拦：别名教学/触发（「以后我说开工就是打开记事本」→ `alias teach`；喊「开工」→ `launch 记事本`）、时间日期、`打开X`、`删掉X`（带确认）、`看看屏幕上有什么`、`当前窗口有什么按钮`、`桌面有什么文件`、批量转 webp 清单、查 Python/Node 版本、最占内存、系统状态。0.1–0.3 秒出结果。
+
+**安全规矩落地**：删除不真删，移到 `%APPDATA%\Sanqiu\.trash\<时间>\`（可恢复）；`batch_convert`/`file_op` 批量或覆盖前先给清单确认，`file_op` 中途失败会把已做的搬回去；`window close`/`proc kill`/`git commit` 都走确认卡片；截图另存 `shots/` 只留最近 20 张；别名、待办、剪贴板历史都存本机 DATA 目录。
 
 - `fill_csv_links(links_file, csv_file, column="image_link")`：把 xlsx/csv/txt 里的 http(s) 链接逐条填进目标 csv —— 按第一行数据做模板补行、`id` 列接着现有最大编号往下排、已有链接跳过、改前自动备份 `.bak-时间戳`、写回 UTF-8(BOM)。文件名写错一点（如「QQ5表格.csv」）会在同目录/桌面按名字片段（QQ5）模糊匹配到真文件。实测：「桌面里的图片链接exel表格里的数据，粘贴到QQ5表格里去」→ `fill_csv_links` → 6 行补到 118 行、118 条唯一链接，再问一次直接回「已经有了，不用再填」
 

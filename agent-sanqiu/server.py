@@ -99,6 +99,34 @@ TOOLS = [
                        "required": []}}},
 ]
 
+# 深度操作层（按「贾维斯操作任务书」补齐）：描述写短，免得 1.7B 的 system 膨胀
+_EXT_TOOLS = [
+    ("type_text", "往当前焦点输入框打字（支持中文）", [("text", "要输入的文字", True)]),
+    ("hotkey", "发快捷键，如 ctrl+s / alt+tab / win+e / ctrl+shift+esc", [("keys", "按键组合", True)]),
+    ("window", "窗口管理：list 列表 / switch 切换 / minimize / maximize / close", [("action", "动作", True), ("title", "窗口名片段", False)]),
+    ("find_files", "按名字片段找文件", [("name", "名字片段", True), ("root", "从哪找，默认桌面", False), ("ext", "扩展名过滤如 .png", False)]),
+    ("file_op", "文件操作：mkdir 建目录 / copy 复制 / move 移动 / rename 改名（批量或覆盖先确认）", [("action", "动作", True), ("source", "源（多个用换行）", True), ("target", "目标", True)]),
+    ("delete_file", "删除文件或文件夹（先确认，移到回收目录可恢复）", [("path", "路径", True)]),
+    ("archive", "压缩包：list 看内容 / extract 解压 / create 打包成 zip", [("action", "动作", True), ("path", "压缩包路径", True), ("target", "解压到哪/要打包的文件夹", False)]),
+    ("clipboard", "剪贴板：get 读 / set 写 / history 最近 20 条", [("action", "动作", True), ("text", "要写入的文字", False)]),
+    ("sys_status", "系统状态：内存、磁盘、CPU、最占内存的进程", []),
+    ("proc", "进程端口：list 找进程 / port 查端口占用 / kill 杀进程（先确认）", [("action", "动作", True), ("value", "进程名或端口号或 PID", True)]),
+    ("launch", "按名字打开程序、快捷方式、文件夹或网址（记事本、计算器、微信、桌面…）", [("name", "程序/文件夹/网址名", True)]),
+    ("alias", "别名：teach 教别名 / forget 忘记 / list 列出", [("action", "动作", True), ("phrase", "别名", False), ("command", "对应动作", False)]),
+    ("memo", "备忘待办：add 记一条 / list 列出 / done 划掉", [("action", "动作", True), ("text", "内容", False)]),
+    ("git_op", "Git：status / diff / log / commit 提交（先确认）/ push（先确认）", [("action", "动作", True), ("repo", "仓库目录，默认用户目录", False), ("message", "提交说明", False)]),
+    ("net", "网络：ping 测试 / ip 本机地址 / lan 扫局域网", [("action", "动作", True), ("target", "目标地址", False)]),
+    ("env_check", "查 Python、Node、Git 的版本和路径", []),
+    ("batch_convert", "把图片批量转成 webp，先给清单确认", [("source", "图片所在文件夹", True), ("ext", "只转哪个扩展名可省略", False)]),
+    ("log_tail", "看日志文件最后几行", [("path", "日志文件", True), ("lines", "行数，默认 40", False)]),
+]
+for _n, _d, _ps in _EXT_TOOLS:
+    TOOLS.append({"type": "function", "function": {
+        "name": _n, "description": _d,
+        "parameters": {"type": "object",
+                       "properties": {k: {"type": "string", "description": kd} for k, kd, _ in _ps},
+                       "required": [k for k, _, req in _ps if req]}}})
+
 # ---------------------------------------------------------------- persistence
 
 def load_json(path, default):
@@ -298,25 +326,22 @@ public class W {
 "@
 $fw = [W]::GetForegroundWindow()
 $root = [System.Windows.Automation.AutomationElement]::FromHandle($fw)
-$walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
-$types = @('ControlType.Button','ControlType.Edit','ControlType.MenuItem','ControlType.TabItem','ControlType.CheckBox','ControlType.Hyperlink','ControlType.ListItem','ControlType.ComboBox')
+$ct = [System.Windows.Automation.ControlType]
+$conds = @($ct::Button, $ct::Edit, $ct::MenuItem, $ct::TabItem, $ct::CheckBox, $ct::Hyperlink, $ct::ListItem, $ct::ComboBox) | ForEach-Object { New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::ControlTypeProperty, $_) }
+$cond = $conds[0]
+for ($i = 1; $i -lt $conds.Count; $i++) { $cond = New-Object System.Windows.Automation.OrCondition ($cond, $conds[$i]) }
 $found = New-Object System.Collections.ArrayList
-function Walk($el, $depth) {
-  if ($depth -gt 8 -or $found.Count -gt 300) { return }
-  try {
-    $c = $walker.GetFirstChild($el)
-    while ($c -ne $null) {
-      try {
-        $n = $c.Current.Name
-        if ($n -and ($types -contains $c.Current.ControlType.ProgrammaticName)) { [void]$found.Add($n.Trim()) }
-      } catch {}
-      Walk $c ($depth + 1)
-      try { $c = $walker.GetNextSibling($c) } catch { $c = $null }
-    }
-  } catch {}
-}
 $name = $root.Current.Name
-Walk $root 0
+try {
+  $all = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $cond)
+  foreach ($c in $all) {
+    if ($found.Count -ge 300) { break }
+    try {
+      $n = $c.Current.Name
+      if ($n) { [void]$found.Add($n.Trim()) }
+    } catch {}
+  }
+} catch {}
 Write-Output ("WINDOW|" + $name)
 foreach ($x in $found) { Write-Output ("ITEM|" + $x) }
 # 任务栏时钟（桌面右下角的日期/时间不在任何可点控件里，单独读出来）
@@ -346,27 +371,20 @@ public class W2 { [DllImport("user32.dll")] public static extern IntPtr GetForeg
 $target = '__TARGET__'
 $fw = [W2]::GetForegroundWindow()
 $root = [System.Windows.Automation.AutomationElement]::FromHandle($fw)
-$walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
-$types = @('ControlType.Button','ControlType.Edit','ControlType.MenuItem','ControlType.TabItem','ControlType.CheckBox','ControlType.Hyperlink','ControlType.ListItem','ControlType.ComboBox')
+$ct = [System.Windows.Automation.ControlType]
+$conds = @($ct::Button, $ct::Edit, $ct::MenuItem, $ct::TabItem, $ct::CheckBox, $ct::Hyperlink, $ct::ListItem, $ct::ComboBox) | ForEach-Object { New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::ControlTypeProperty, $_) }
+$cond = $conds[0]
+for ($i = 1; $i -lt $conds.Count; $i++) { $cond = New-Object System.Windows.Automation.OrCondition ($cond, $conds[$i]) }
 $script:hit = $null
-function Walk($el, $depth) {
-  if ($script:hit -ne $null -or $depth -gt 8) { return }
-  try {
-    $c = $walker.GetFirstChild($el)
-    while ($c -ne $null) {
-      try {
-        $n = $c.Current.Name
-        if ($n -and ($types -contains $c.Current.ControlType.ProgrammaticName) -and $n.Contains($target)) {
-          $script:hit = $c; return
-        }
-      } catch {}
-      Walk $c ($depth + 1)
-      if ($script:hit -ne $null) { return }
-      try { $c = $walker.GetNextSibling($c) } catch { $c = $null }
-    }
-  } catch {}
-}
-Walk $root 0
+try {
+  $all = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $cond)
+  foreach ($c in $all) {
+    try {
+      $n = $c.Current.Name
+      if ($n -and $n.Contains($target)) { $script:hit = $c; break }
+    } catch {}
+  }
+} catch {}
 if ($script:hit -eq $null) { Write-Output 'NOTFOUND'; exit 0 }
 $done = $false
 try {
@@ -483,6 +501,20 @@ TOOL_ALIASES = {
     "screen": ("screenshot", None), "screen_shot": ("screenshot", None),
     "windows": ("list_window", None), "list_windows": ("list_window", None),
     "click": ("click_text", None),
+    "open": ("launch", None), "start": ("launch", None), "run": ("launch", None), "app": ("launch", None),
+    "delete": ("delete_file", None), "del": ("delete_file", None), "remove": ("delete_file", None),
+    "zip": ("archive", None), "unzip": ("archive", None), "compress": ("archive", None),
+    "to_webp": ("batch_convert", None), "convert": ("batch_convert", None),
+    "version": ("env_check", None), "versions": ("env_check", None), "env": ("env_check", None),
+    "status": ("sys_status", None), "sysinfo": ("sys_status", None),
+    "type": ("type_text", None), "paste": ("type_text", None), "input": ("type_text", None),
+    "key": ("hotkey", None), "sendkeys": ("hotkey", None), "shortcut": ("hotkey", None),
+    "win": ("window", None), "window_list": ("window", None),
+    "find": ("find_files", None), "search_files": ("find_files", None),
+    "clip": ("clipboard", None), "copy_text": ("clipboard", None),
+    "todo": ("memo", None), "note": ("memo", None), "remind": ("memo", None),
+    "git": ("git_op", None), "ping": ("net", None), "ip": ("net", None),
+    "process": ("proc", None), "port": ("proc", None), "tail": ("log_tail", None),
 }
 _TOOL_NAMES = {t["function"]["name"] for t in TOOLS}
 
@@ -661,6 +693,729 @@ def _fill_csv_links(links_file, csv_file, column="image_link"):
                                    % (os.path.basename(dst), len(new), first, last, len(data), os.path.basename(bak))}
 
 
+# ---------------------------------------------------------------- 深度操作层（任务书补齐）
+
+ALIAS_FILE = os.path.join(DATA, "aliases.json")
+MEMO_FILE = os.path.join(DATA, "memos.json")
+CLIP_FILE = os.path.join(DATA, "clipboard.json")
+TRASH_DIR = os.path.join(DATA, ".trash")
+
+
+def _stamp():
+    return time.strftime("%Y%m%d-%H%M%S")
+
+
+def _to_trash(path, why=""):
+    """不真删：移到 DATA/.trash/<时间>/ 下，随时能拿回来。"""
+    import shutil
+    os.makedirs(TRASH_DIR, exist_ok=True)
+    d = os.path.join(TRASH_DIR, _stamp())
+    os.makedirs(d, exist_ok=True)
+    dest = os.path.join(d, os.path.basename(str(path).rstrip("\\/")))
+    shutil.move(path, dest)
+    return dest
+
+
+def _type_text(text):
+    tf = os.path.join(DATA, "type_text.txt")
+    with open(tf, "w", encoding="utf-8") as f:
+        f.write(str(text))
+    ps = ("Add-Type -AssemblyName System.Windows.Forms\n"
+          "Set-Clipboard -Value ([System.IO.File]::ReadAllText('__F__', [System.Text.Encoding]::UTF8))\n"
+          "Start-Sleep -Milliseconds 150\n"
+          "[System.Windows.Forms.SendKeys]::SendWait('^v')\n"
+          "Start-Sleep -Milliseconds 150\n"
+          "Write-Output 'OK'\n").replace("__F__", tf.replace("'", "''"))
+    out = _run_ps(ps, timeout=30)
+    try:
+        os.remove(tf)
+    except Exception:
+        pass
+    if "OK" in out:
+        return {"ok": True, "output": "已在当前焦点输入 %d 个字" % len(str(text))}
+    return {"ok": False, "output": "输入失败：" + out[:200]}
+
+
+PS_KEYS = r"""
+Add-Type @"
+using System; using System.Runtime.InteropServices;
+public class K {
+  [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+  public static void Down(byte vk){ keybd_event(vk,0,0,UIntPtr.Zero); }
+  public static void Up(byte vk){ keybd_event(vk,0,2,UIntPtr.Zero); }
+}
+"@
+$map = @{ 'ctrl'=0x11; 'control'=0x11; 'alt'=0x12; 'shift'=0x10; 'win'=0x5B; 'esc'=0x1B; 'escape'=0x1B; 'tab'=0x09; 'enter'=0x0D; 'return'=0x0D; 'space'=0x20; 'backspace'=0x08; 'delete'=0x2E; 'del'=0x2E; 'up'=0x26; 'down'=0x28; 'left'=0x25; 'right'=0x27; 'home'=0x24; 'end'=0x23; 'pgup'=0x21; 'pgdn'=0x22; 'prtsc'=0x2C; 'insert'=0x2D; '.'=0xBE; ','=0xBC; '/'=0xBF; '-'=0xBD; '='=0xBB }
+for ($i=1; $i -le 12; $i++) { $map["f$i"] = 0x6F + $i }
+$parts = '__KEYS__' -split '\s*\+\s*'
+$vks = @()
+foreach ($p in $parts) {
+  $p = $p.Trim().ToLower()
+  if ($p.Length -eq 0) { continue }
+  if ($map.ContainsKey($p)) { $vks += [byte]$map[$p] }
+  elseif ($p.Length -eq 1) { $vks += [byte][int][char]$p.ToUpper()[0] }
+}
+if ($vks.Count -eq 0) { Write-Output 'NOKEYS'; exit 1 }
+foreach ($v in $vks) { [K]::Down($v); Start-Sleep -Milliseconds 25 }
+[array]::Reverse($vks)
+foreach ($v in $vks) { [K]::Up($v); Start-Sleep -Milliseconds 25 }
+Write-Output ('OK|__KEYS__')
+"""
+
+
+def _hotkey(keys):
+    k = re.sub(r"[^A-Za-z0-9]", "+", str(keys or ""))
+    k = re.sub(r"\++", "+", k).strip("+")
+    if not k:
+        return {"ok": False, "output": "没给按键组合"}
+    out = _run_ps(PS_KEYS.replace("__KEYS__", k), timeout=25)
+    if "OK|" in out:
+        return {"ok": True, "output": "已发送快捷键 " + k}
+    if "NOKEYS" in out:
+        return {"ok": False, "output": "按键组合看不懂：" + k}
+    return {"ok": False, "output": "快捷键发送失败：" + out[:200]}
+
+
+PS_WIN = r"""
+Add-Type @"
+using System; using System.Runtime.InteropServices;
+public class W2 {
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+}
+"@
+$act = '__ACT__'; $t = '__TIT__'
+if ($act -eq 'list') {
+  Get-Process | Where-Object { $_.MainWindowTitle -ne '' } | ForEach-Object { "$($_.Id)|$($_.ProcessName)|$($_.MainWindowTitle)" }
+  exit 0
+}
+$p = $null
+if ($t) { $p = Get-Process | Where-Object { $_.MainWindowTitle -like "*$t*" } | Select-Object -First 1 }
+if (-not $p) { Write-Output 'NOTFOUND'; exit 1 }
+switch ($act) {
+  'switch'   { [W2]::ShowWindow($p.MainWindowHandle, 9) | Out-Null; [W2]::SetForegroundWindow($p.MainWindowHandle) | Out-Null }
+  'minimize' { [W2]::ShowWindow($p.MainWindowHandle, 6) | Out-Null }
+  'maximize' { [W2]::ShowWindow($p.MainWindowHandle, 3) | Out-Null }
+  'close'    { $p.CloseMainWindow() | Out-Null }
+}
+Write-Output ('OK|' + $p.ProcessName + '|' + $p.MainWindowTitle)
+"""
+
+
+def _window(action, title="", confirm=False):
+    act = (action or "list").strip().lower()
+    if act in ("list", "列表", "ls"):
+        out = _run_ps(PS_WIN.replace("__ACT__", "list").replace("__TIT__", ""), timeout=30)
+        rows = [l.strip() for l in out.splitlines() if "|" in l]
+        if not rows:
+            return {"ok": True, "output": "现在没有可见窗口"}
+        return {"ok": True, "output": "打开的窗口（PID|进程|标题）：\n" + "\n".join(rows[:25])}
+    if act in ("close", "关闭"):
+        t = str(title or "").strip()
+        if not t:
+            return {"ok": False, "output": "要关哪个窗口？给个标题片段"}
+        if not confirm:
+            return _confirm("关闭窗口", t + "（未保存内容会丢，确认后关）")
+        act = "close"
+    scr = PS_WIN.replace("__ACT__", act.replace("'", "")).replace("__TIT__", str(title or "").replace("'", "''"))
+    out = _run_ps(scr, timeout=30)
+    if "NOTFOUND" in out:
+        return {"ok": False, "output": "没找到标题含「%s」的窗口" % title}
+    if out.startswith("OK|"):
+        return {"ok": True, "output": "已%s窗口：%s" % (act, out[3:])}
+    return {"ok": False, "output": "窗口操作失败：" + out[:200]}
+
+
+def _find_files(name, root="", ext="", limit=30):
+    base = _resolve_path(root) if str(root or "").strip() else os.path.join(os.path.expanduser("~"), "Desktop")
+    if not os.path.isdir(base):
+        return {"ok": False, "output": "目录不存在：" + base}
+    q = str(name or "").strip().lower()
+    ext = str(ext or "").strip().lower()
+    if ext and not ext.startswith("."):
+        ext = "." + ext
+    skip = {"node_modules", ".git", "__pycache__", ".venv", "AppData"}
+    hits, t0 = [], time.time()
+    for r_, dirs, files in os.walk(base):
+        dirs[:] = [d for d in dirs if d not in skip]
+        for f in files:
+            fl = f.lower()
+            if q and q not in fl:
+                continue
+            if ext and not fl.endswith(ext):
+                continue
+            p = os.path.join(r_, f)
+            try:
+                st = os.stat(p)
+            except Exception:
+                continue
+            hits.append((st.st_mtime, st.st_size, p))
+        if time.time() - t0 > 8 or len(hits) > 2000:
+            break
+    if not hits:
+        return {"ok": True, "output": "在 %s 下没找到名字含「%s」的文件" % (base, name)}
+    hits.sort(key=lambda x: -x[0])
+    rows = ["%s  (%.0fKB, %s)" % (p, sz / 1024.0, time.strftime("%m-%d %H:%M", time.localtime(m)))
+            for m, sz, p in hits[:limit]]
+    return {"ok": True, "output": "找到 %d 个（新的在前）：\n%s" % (len(hits), "\n".join(rows))}
+
+
+def _split_list(v):
+    if isinstance(v, list):
+        items = v
+    else:
+        items = re.split(r"[\r\n;；]+|,(?=\S)", str(v or ""))
+    return [str(x).strip().strip('"') for x in items if str(x).strip().strip('"')]
+
+
+def _file_op(action, source, target, confirm=False):
+    import shutil
+    act = (action or "").strip().lower()
+    raw_tgt = str(target or "").strip().strip('"')
+    srcs = [_resolve_path(x) for x in _split_list(source)]
+    tgt = _resolve_path(raw_tgt) if raw_tgt else ""
+    if act == "mkdir":
+        if not tgt:
+            return {"ok": False, "output": "要建哪个目录？"}
+        if os.path.isdir(tgt):
+            return {"ok": True, "output": "目录已存在：" + tgt}
+        os.makedirs(tgt, exist_ok=True)
+        return {"ok": True, "output": "已建目录 " + tgt}
+    if act not in ("copy", "move", "rename"):
+        return {"ok": False, "output": "file_op 只支持 mkdir / copy / move / rename"}
+    missing = [s for s in srcs if not os.path.exists(s)]
+    if missing:
+        return {"ok": False, "output": "源不存在：" + missing[0]}
+    plan = []
+    if act == "rename":
+        if len(srcs) != 1 or not tgt:
+            return {"ok": False, "output": "rename 一次改一个：source 给原路径，target 给新名字或新路径"}
+        # target 可能只是新名字（b2.txt）：相对名就落在源文件同目录
+        if os.path.isabs(raw_tgt) or "/" in raw_tgt or "\\" in raw_tgt:
+            dst = tgt
+        else:
+            dst = os.path.join(os.path.dirname(srcs[0]), raw_tgt)
+        plan = [(srcs[0], dst)]
+    else:
+        if len(srcs) > 1:
+            if not os.path.isdir(tgt):
+                return {"ok": False, "output": "多个文件时 target 要给一个存在的目录"}
+            plan = [(s, os.path.join(tgt, os.path.basename(s))) for s in srcs]
+        else:
+            dst = tgt
+            if os.path.isdir(tgt):
+                dst = os.path.join(tgt, os.path.basename(srcs[0]))
+            plan = [(srcs[0], dst)]
+    exists = [d for _, d in plan if os.path.exists(d)]
+    need_confirm = bool(exists) or len(plan) > 1
+    preview = "\n".join("%s → %s" % (os.path.basename(a), b) for a, b in plan[:30])
+    if need_confirm and not confirm:
+        why = ("要覆盖 " + str(len(exists)) + " 个已存在文件；" if exists else "") + ("批量 %d 个；" % len(plan) if len(plan) > 1 else "")
+        return _confirm("%s 预览（%s）" % (act, why.strip("；")), "\n" + preview + "\n确认后执行")
+    done = []
+    try:
+        for a, d in plan:
+            if os.path.exists(d):
+                _to_trash(d)
+            os.makedirs(os.path.dirname(os.path.abspath(d)), exist_ok=True)
+            if act == "copy":
+                if os.path.isdir(a):
+                    shutil.copytree(a, d)
+                else:
+                    shutil.copy2(a, d)
+            else:
+                shutil.move(a, d)
+            done.append((a, d))
+    except Exception as e:
+        for a, d in reversed(done):          # 失败回退：把已经动过的搬回去
+            try:
+                if os.path.exists(d):
+                    _to_trash(d)
+                shutil.move(a, a) if os.path.exists(a) else shutil.move(d, a)
+            except Exception:
+                pass
+        return {"ok": False, "output": "失败已回退（%s）：%s" % (type(e).__name__, e)}
+    return {"ok": True, "output": "已%s %d 项：\n%s" % (act, len(done), "\n".join("%s → %s" % (os.path.basename(a), d) for a, d in done[:30]))}
+
+
+def _delete_file(path, confirm=False):
+    p = _resolve_path(path)
+    if not os.path.exists(p):
+        return {"ok": False, "output": "不存在：" + p}
+    if not confirm:
+        size = os.path.getsize(p) if os.path.isfile(p) else 0
+        kind = "文件夹" if os.path.isdir(p) else "文件"
+        return _confirm("删除%s" % kind, "%s（%dB，移到回收目录可恢复）" % (p, size))
+    try:
+        dest = _to_trash(p)
+    except Exception as e:
+        return {"ok": False, "output": "删除失败：%s" % e}
+    return {"ok": True, "output": "已删除 %s（移到了回收目录 %s，可恢复）" % (p, dest)}
+
+
+def _bsdtar():
+    import shutil
+    t = shutil.which("tar")
+    if t:
+        return t
+    for c in (r"C:\Windows\System32\tar.exe",
+              os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "..", "tools", "tar.exe")):
+        if os.path.exists(c):
+            return c
+    return None
+
+
+def _archive(action, path, target=""):
+    """压缩包。zip 走 Python 标准库 zipfile（bsdtar 遇到 C: 盘符会当成远程主机）；
+    rar/7z 这类用 bsdtar，并在压缩包所在目录里用相对名调用，避开盘符问题。"""
+    import zipfile
+    p = _resolve_path(path)
+    act = (action or "").strip().lower()
+    is_zip = p.lower().endswith(".zip")
+
+    if act == "create":
+        src = _resolve_path(target) if str(target or "").strip() else None
+        if not src or not os.path.exists(src):
+            return {"ok": False, "output": "要打包的文件夹不存在：" + str(target)}
+        if not is_zip:
+            p = p + ".zip"
+        base = os.path.dirname(src.rstrip("\\/"))
+        n = 0
+        with zipfile.ZipFile(p, "w", zipfile.ZIP_DEFLATED) as z:
+            if os.path.isdir(src):
+                for r_, dirs, files in os.walk(src):
+                    for f in files:
+                        fp = os.path.join(r_, f)
+                        z.write(fp, os.path.relpath(fp, base))
+                        n += 1
+            else:
+                z.write(src, os.path.basename(src))
+                n = 1
+        return {"ok": True, "output": "已打包 %d 个文件：%s（%.1f KB）" % (n, p, os.path.getsize(p) / 1024.0)}
+
+    if not os.path.exists(p):
+        return {"ok": False, "output": "压缩包不存在：" + p}
+
+    def _names():
+        if is_zip:
+            with zipfile.ZipFile(p) as z:
+                return z.namelist()
+        t = _bsdtar()
+        if not t:
+            return []
+        r = subprocess.run([t, "-tf", os.path.basename(p)], cwd=os.path.dirname(p) or ".", capture_output=True, timeout=30)
+        return _decode(r.stdout).splitlines()
+
+    if act == "list":
+        names = _names()
+        return {"ok": bool(names), "output": "里面有 %d 项：\n%s" % (len(names), "\n".join(names[:60]))}
+
+    if act == "extract":
+        names = _names()
+        dst = _resolve_path(target) if str(target or "").strip() else os.path.join(os.path.dirname(p), os.path.splitext(os.path.basename(p))[0])
+        os.makedirs(dst, exist_ok=True)
+        listing = "\n".join(names[:20]) + ("\n…" if len(names) > 20 else "")
+        if is_zip:
+            with zipfile.ZipFile(p) as z:
+                z.extractall(dst)
+            return {"ok": True, "output": "已解压 %d 项到 %s：\n%s" % (len(names), dst, listing)}
+        t = _bsdtar()
+        if not t:
+            return {"ok": False, "output": "这个格式需要 bsdtar，本机没有"}
+        r = subprocess.run([t, "-xf", os.path.basename(p), "-C", os.path.abspath(dst)], cwd=os.path.dirname(p) or ".",
+                           capture_output=True, timeout=300)
+        if r.returncode != 0:
+            return {"ok": False, "output": "解压失败：" + _decode(r.stderr)[:300]}
+        return {"ok": True, "output": "已解压 %d 项到 %s：\n%s" % (len(names), dst, listing)}
+
+    return {"ok": False, "output": "archive 只支持 list / extract / create"}
+
+
+def _clipboard(action, text=""):
+    act = (action or "get").strip().lower()
+    hist = load_json(CLIP_FILE, [])
+    if act == "get":
+        out = _run_ps("Get-Clipboard -Raw", timeout=15)
+        return {"ok": True, "output": out[:2000] or "（剪贴板是空的）"}
+    if act == "set":
+        if not text:
+            return {"ok": False, "output": "没给要写入的文字"}
+        tf = os.path.join(DATA, "clip.txt")
+        with open(tf, "w", encoding="utf-8") as f:
+            f.write(str(text))
+        out = _run_ps("Set-Clipboard -Value ([System.IO.File]::ReadAllText('__F__', [System.Text.Encoding]::UTF8)); 'OK'".replace("__F__", tf.replace("'", "''")), timeout=15)
+        try:
+            os.remove(tf)
+        except Exception:
+            pass
+        hist = ([{"text": str(text)[:500], "at": _stamp()}] + [h for h in hist if h.get("text") != str(text)[:500]])[:20]
+        save_json(CLIP_FILE, hist)
+        return {"ok": "OK" in out, "output": "已写入剪贴板（%d 字）" % len(str(text))}
+    if act == "history":
+        if not hist:
+            return {"ok": True, "output": "还没有剪贴板历史"}
+        return {"ok": True, "output": "最近 %d 条：\n%s" % (len(hist), "\n".join("%s  %s" % (h.get("at"), h.get("text")) for h in hist))}
+    return {"ok": False, "output": "clipboard 只支持 get / set / history"}
+
+
+def _sys_status():
+    ps = r"""
+$os = Get-CimInstance Win32_OperatingSystem
+$tot = [math]::Round($os.TotalVisibleMemorySize/1MB,1); $free = [math]::Round($os.FreePhysicalMemory/1MB,1)
+$cpu = (Get-CimInstance Win32_Processor | Measure-Object -Property LoadPercentage -Average).Average
+"MEM|$tot|$free|$([math]::Round(($tot-$free)/$tot*100,0))"
+"CPU|$cpu"
+Get-CimInstance Win32_LogicalDisk -Filter "DriveType=3" | ForEach-Object { "DISK|$($_.DeviceID)|$([math]::Round($_.Size/1GB,0))|$([math]::Round($_.FreeSpace/1GB,1))" }
+Get-Process | Sort-Object WS -Descending | Select-Object -First 5 | ForEach-Object { "TOP|$($_.ProcessName)|$([math]::Round($_.WS/1MB,0))" }
+"""
+    out = _run_ps(ps, timeout=60)
+    lines = []
+    for l in out.splitlines():
+        p = l.strip().split("|")
+        if p[0] == "MEM":
+            lines.append("内存：共 %s GB，可用 %s GB，已用 %s%%" % (p[1], p[2], p[3]))
+        elif p[0] == "CPU":
+            lines.append("CPU 占用：%s%%" % p[1])
+        elif p[0] == "DISK":
+            lines.append("磁盘 %s：%s GB，剩 %s GB" % (p[1], p[2], p[3]))
+        elif p[0] == "TOP":
+            lines.append("占内存：%s %s MB" % (p[1], p[2]))
+    return {"ok": bool(lines), "output": "\n".join(lines) or ("取不到系统状态：" + out[:200])}
+
+
+def _proc(action, value, confirm=False):
+    act = (action or "").strip().lower()
+    v = str(value or "").strip()
+    if not v:
+        return {"ok": False, "output": "要查/查哪个进程或端口？"}
+    if act in ("list", "find", "找"):
+        ps = "Get-Process | Where-Object { $_.ProcessName -like '*__V__*' } | Sort-Object WS -Descending | Select-Object -First 15 | ForEach-Object { \"$($_.Id)|$($_.ProcessName)|$([math]::Round($_.WS/1MB,0))\" }"
+        out = _run_ps(ps.replace("__V__", v.replace("'", "''")), timeout=40)
+        rows = [l.strip() for l in out.splitlines() if "|" in l]
+        if not rows:
+            return {"ok": True, "output": "没有名字含「%s」的进程" % v}
+        return {"ok": True, "output": "进程（PID|名字|内存MB）：\n" + "\n".join(rows)}
+    if act in ("port", "端口"):
+        r = subprocess.run(["netstat", "-ano"], capture_output=True, timeout=30)
+        out = _decode(r.stdout)
+        hits = [l.strip() for l in out.splitlines() if (":" + v) in l and "LISTENING" in l]
+        if not hits:
+            return {"ok": True, "output": "端口 %s 没有程序在监听" % v}
+        pids = sorted({l.split()[-1] for l in hits if l.split()})
+        names = []
+        for pid in pids:
+            ps = "Get-Process -Id __P__ -ErrorAction SilentlyContinue | ForEach-Object { $_.ProcessName }"
+            nm = _run_ps(ps.replace("__P__", pid), timeout=20).strip()
+            names.append("%s (PID %s)" % (nm or "?", pid))
+        return {"ok": True, "output": "端口 %s 被占用：%s\n%s" % (v, "、".join(names), "\n".join(hits[:5]))}
+    if act in ("kill", "杀", "结束"):
+        if not confirm:
+            ps = "Get-Process | Where-Object { $_.Id -eq __V__ -or $_.ProcessName -like '*__N__*' } | Select-Object -First 5 | ForEach-Object { \"$($_.Id)|$($_.ProcessName)\" }"
+            out = _run_ps(ps.replace("__V__", v if v.isdigit() else "0").replace("__N__", v if not v.isdigit() else "___none___"), timeout=30)
+            return _confirm("结束进程", (out.strip() or v) + " —— 没保存的内容会丢")
+        r = subprocess.run(["taskkill", "/PID", v, "/F"] if v.isdigit() else ["taskkill", "/IM", v if v.lower().endswith(".exe") else v + ".exe", "/F"],
+                           capture_output=True, timeout=20)
+        return {"ok": r.returncode == 0, "output": _decode(r.stdout + r.stderr)[:300]}
+    return {"ok": False, "output": "proc 只支持 list / port / kill"}
+
+
+_APP_MAP = {
+    "记事本": "notepad", "notepad": "notepad", "计算器": "calc", "calc": "calc", "画图": "mspaint",
+    "命令提示符": "cmd", "cmd": "cmd", "终端": "wt", "资源管理器": "explorer", "文件管理器": "explorer",
+    "任务管理器": "taskmgr", "控制面板": "control", "设置": "ms-settings:",
+    "edge": "msedge", "chrome": "chrome", "浏览器": None,
+    "微信": "wechat", "wechat": "wechat", "qq": "qq", "钉钉": "dingtalk", "飞书": "feishu",
+    "vscode": "code", "code": "code", "邮件": "outlook", "记事": "notepad",
+}
+
+
+def _find_lnk(name):
+    """在桌面 + 开始菜单（用户/公共）里按名字找快捷方式。"""
+    home = os.path.expanduser("~")
+    roots = [os.path.join(home, "Desktop"),
+             os.path.join(home, "AppData", "Roaming", "Microsoft", "Windows", "Start Menu", "Programs"),
+             os.path.join(os.environ.get("ProgramData", r"C:\ProgramData"), "Microsoft", "Windows", "Start Menu", "Programs")]
+    q = str(name or "").strip().lower()
+    best = None
+    for root in roots:
+        if not os.path.isdir(root):
+            continue
+        for r_, dirs, files in os.walk(root):
+            for f in files:
+                if not f.lower().endswith((".lnk", ".url", ".exe")):
+                    continue
+                stem = os.path.splitext(f)[0].lower()
+                if q and (q == stem or q in stem or stem in q):
+                    p = os.path.join(r_, f)
+                    score = 0 if q == stem else 1 + abs(len(stem) - len(q))
+                    if best is None or score < best[0]:
+                        best = (score, p)
+    return best[1] if best else None
+
+
+def _launch(name):
+    raw = str(name or "").strip().strip('"')
+    if not raw:
+        return {"ok": False, "output": "要打开什么？"}
+    low = raw.lower()
+    # 1) URL
+    if re.match(r"^https?://", low):
+        os.startfile(raw)
+        return {"ok": True, "output": "已打开网址 " + raw}
+    # 2) 桌面/文档/下载 等别名目录
+    home = os.path.expanduser("~")
+    for alias, real in _HOME_ALIASES.items():
+        if low in (alias, real.lower()):
+            d = os.path.join(home, real)
+            if os.path.isdir(d):
+                os.startfile(d)
+                return {"ok": True, "output": "已打开文件夹 " + d}
+    # 3) 直接是存在的路径
+    cand = _resolve_path(raw)
+    if os.path.exists(cand):
+        os.startfile(cand)
+        return {"ok": True, "output": "已打开 " + cand}
+    # 4) 内置映射 / PATH
+    exe = _APP_MAP.get(raw) or _APP_MAP.get(low)
+    if exe is None and (raw in ("浏览器", "browser", "default")):
+        os.startfile("https://www.bing.com")
+        return {"ok": True, "output": "已打开默认浏览器"}
+    if exe:
+        try:
+            subprocess.Popen(["cmd", "/c", "start", "", exe], shell=False, creationflags=0x08000000)
+            return {"ok": True, "output": "已打开 " + raw}
+        except Exception as e:
+            return {"ok": False, "output": "打不开 %s：%s" % (raw, e)}
+    # 5) 快捷方式
+    lnk = _find_lnk(raw)
+    if lnk:
+        os.startfile(lnk)
+        return {"ok": True, "output": "已打开 " + os.path.basename(lnk)}
+    # 6) 交给 start 试一次（注册表 App Paths 里的程序）
+    r = subprocess.run(["cmd", "/c", "start", "", raw], capture_output=True, timeout=15)
+    if r.returncode == 0:
+        return {"ok": True, "output": "已尝试打开 " + raw}
+    return {"ok": False, "output": "没找到叫「%s」的程序/文件/网址" % raw}
+
+
+def _alias(action, phrase="", command=""):
+    acts = load_json(ALIAS_FILE, {})
+    act = (action or "").strip().lower()
+    if act in ("list", "列表", "all"):
+        if not acts:
+            return {"ok": True, "output": "还没有别名。说「以后我说开工就是打开记事本」就能教一个。"}
+        return {"ok": True, "output": "别名（%d 个）：\n%s" % (len(acts), "\n".join("%s = %s" % (k, v) for k, v in acts.items()))}
+    if act in ("teach", "add", "教", "记住"):
+        ph, cmd = str(phrase or "").strip(), str(command or "").strip()
+        if not ph or not cmd:
+            return {"ok": False, "output": "别名教学要说清：以后我说「开工」就是「打开记事本」"}
+        acts[ph] = cmd
+        save_json(ALIAS_FILE, acts)
+        return {"ok": True, "output": "记住了：%s = %s" % (ph, cmd)}
+    if act in ("forget", "del", "remove", "忘记"):
+        ph = str(phrase or "").strip()
+        if ph in acts:
+            acts.pop(ph)
+            save_json(ALIAS_FILE, acts)
+            return {"ok": True, "output": "忘了别名「%s」" % ph}
+        return {"ok": True, "output": "没有叫「%s」的别名" % ph}
+    return {"ok": False, "output": "alias 只支持 teach / forget / list"}
+
+
+def _memo(action, text=""):
+    items = load_json(MEMO_FILE, [])
+    act = (action or "list").strip().lower()
+    if act in ("add", "记", "加"):
+        if not text:
+            return {"ok": False, "output": "记什么？"}
+        items.append({"text": str(text), "done": False, "at": time.strftime("%m-%d %H:%M")})
+        save_json(MEMO_FILE, items)
+        return {"ok": True, "output": "记下了（第 %d 条）：%s" % (len(items), text)}
+    if act in ("list", "列出", "ls"):
+        if not items:
+            return {"ok": True, "output": "没有待办"}
+        return {"ok": True, "output": "\n".join("%d. [%s] %s  %s" % (i + 1, "x" if m["done"] else " ", m["text"], m["at"])
+                                                 for i, m in enumerate(items))}
+    if act in ("done", "完成", "划掉"):
+        t = str(text or "").strip()
+        hit = None
+        if t.isdigit() and 1 <= int(t) <= len(items):
+            hit = items[int(t) - 1]
+        else:
+            for m in items:
+                if t and t in m["text"]:
+                    hit = m
+                    break
+        if not hit:
+            return {"ok": False, "output": "没找到这条待办：" + t}
+        hit["done"] = True
+        save_json(MEMO_FILE, items)
+        return {"ok": True, "output": "已划掉：" + hit["text"]}
+    return {"ok": False, "output": "memo 只支持 add / list / done"}
+
+
+def _git_op(action, repo="", message="", confirm=False):
+    act = (action or "status").strip().lower()
+    d = _resolve_path(repo) if str(repo or "").strip() else os.path.expanduser("~")
+    if not os.path.isdir(os.path.join(d, ".git")):
+        return {"ok": False, "output": "%s 不是 git 仓库" % d}
+    def g(*a):
+        r = subprocess.run(["git", *a], cwd=d, capture_output=True, timeout=60)
+        return r.returncode, _decode(r.stdout + r.stderr)
+    if act == "status":
+        _, o = g("status", "--short", "-b")
+        return {"ok": True, "output": o[:2000] or "(干净)"}
+    if act == "diff":
+        _, o = g("diff", "--stat")
+        return {"ok": True, "output": o[:2000] or "(没有未提交改动)"}
+    if act == "log":
+        _, o = g("log", "--oneline", "-10")
+        return {"ok": True, "output": o[:1500]}
+    if act == "commit":
+        _, st = g("status", "--short")
+        if not st.strip():
+            return {"ok": True, "output": "没有要提交的改动"}
+        msg = str(message or "").strip() or "update"
+        if not confirm:
+            return _confirm("git commit", msg + "\n" + st[:800])
+        g("add", "-A")
+        rc, o = g("commit", "-m", msg)
+        return {"ok": rc == 0, "output": o[:500]}
+    if act == "push":
+        rc, o = g("push")
+        return {"ok": rc == 0, "output": o[:500]}
+    return {"ok": False, "output": "git_op 只支持 status / diff / log / commit / push"}
+
+
+def _local_ipv4s():
+    ips = []
+    try:
+        r = subprocess.run(["ipconfig"], capture_output=True, timeout=15)
+        out = _decode(r.stdout)
+        for m in re.findall(r"IPv4[^:：]*[:：]\s*([0-9.]+)", out):
+            if not m.startswith("127.") and m not in ips:
+                ips.append(m)
+    except Exception:
+        pass
+    if not ips:
+        try:
+            import socket
+            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            s.connect(("8.8.8.8", 80))
+            ips.append(s.getsockname()[0])
+            s.close()
+        except Exception:
+            pass
+    return ips
+
+
+def _net(action, target=""):
+    act = (action or "ip").strip().lower()
+    if act == "ip":
+        ips = _local_ipv4s()
+        return {"ok": bool(ips), "output": "本机地址：" + "、".join(ips) if ips else "查不到本机地址"}
+    if act == "ping":
+        t = str(target or "").strip()
+        if not t:
+            return {"ok": False, "output": "ping 谁？"}
+        r = subprocess.run(["ping", "-n", "2", "-w", "1500", t], capture_output=True, timeout=20)
+        out = _decode(r.stdout)
+        tail = [l.strip() for l in out.splitlines() if l.strip()][-3:]
+        return {"ok": r.returncode == 0, "output": "ping %s：%s\n%s" % (t, "通" if r.returncode == 0 else "不通", "\n".join(tail))}
+    if act == "lan":
+        def _rank(ip):
+            if ip.startswith("192.168."):
+                return 0
+            if ip.startswith("10."):
+                return 1
+            return 2
+        ips = sorted([i for i in _local_ipv4s() if i.startswith(("192.168.", "10.", "172."))], key=_rank)
+        if not ips:
+            return {"ok": False, "output": "本机没有局域网地址（只有代理/虚拟网卡）"}
+        net = ".".join(ips[0].split(".")[:3]) + "."
+        r = subprocess.run(["arp", "-a"], capture_output=True, timeout=20)
+        out = _decode(r.stdout)
+        hits = []
+        for l in out.splitlines():
+            m = re.match(r"\s*(" + re.escape(net) + r"\d+)\s+([0-9a-fA-F-]{17})\s+(\S+)", l)
+            if m:
+                hits.append("%s  %s  %s" % (m.group(1), m.group(2), m.group(3)))
+        return {"ok": True, "output": "同网段 %s0/24 已知设备 %d 台：\n%s" % (net, len(hits), "\n".join(hits) or "（arp 表里还没有）")}
+    return {"ok": False, "output": "net 只支持 ip / ping / lan"}
+
+
+def _env_check():
+    out = []
+    for exe in ("python", "node", "git"):
+        try:
+            v = subprocess.run([exe, "--version"], capture_output=True, timeout=15)
+            ver = _decode(v.stdout + v.stderr).strip().splitlines()[0]
+        except Exception as e:
+            ver = "未安装（%s）" % e
+        w = subprocess.run(["cmd", "/c", "where", exe], capture_output=True, timeout=15)
+        where = _decode(w.stdout).strip().splitlines()
+        out.append("%s: %s\n    %s" % (exe, ver, where[0] if where else "找不到路径"))
+    return {"ok": True, "output": "\n".join(out)}
+
+
+def _batch_convert(source, ext="", confirm=False):
+    try:
+        from PIL import Image
+    except Exception as e:
+        return {"ok": False, "output": "本机 Python 没装 Pillow，转不了图：%s" % e}
+    d = _resolve_path(source) if str(source or "").strip() else os.path.join(os.path.expanduser("~"), "Desktop")
+    if not os.path.isdir(d):
+        return {"ok": False, "output": "目录不存在：" + d}
+    exts = (".png", ".jpg", ".jpeg", ".bmp", ".gif", ".tif", ".tiff", ".webp")
+    e = str(ext or "").strip().lower()
+    files = []
+    for f in sorted(os.listdir(d)):
+        p = os.path.join(d, f)
+        if not os.path.isfile(p):
+            continue
+        if os.path.splitext(f)[1].lower() not in exts:
+            continue
+        if e and os.path.splitext(f)[1].lower() != (e if e.startswith(".") else "." + e):
+            continue
+        if os.path.splitext(f)[1].lower() == ".webp":
+            continue
+        files.append(p)
+    if not files:
+        return {"ok": True, "output": "在 %s 下没有能转的图片" % d}
+    plan = "\n".join("%s → %s.webp" % (os.path.basename(p), os.path.splitext(os.path.basename(p))[0]) for p in files[:40])
+    if not confirm:
+        return _confirm("批量转 webp（%d 张）" % len(files), "\n" + plan + "\n确认后开始转换")
+    ok = 0
+    bad = []
+    for p in files:
+        dst = os.path.splitext(p)[0] + ".webp"
+        try:
+            with Image.open(p) as im:
+                im.save(dst, "WEBP", quality=85)
+            ok += 1
+        except Exception as ex:
+            bad.append("%s: %s" % (os.path.basename(p), ex))
+    return {"ok": True, "output": "转了 %d/%d 张为 webp（在 %s）%s" % (ok, len(files), d, ("，失败 " + "；".join(bad[:5])) if bad else "")}
+
+
+def _log_tail(path, lines="40"):
+    p = _resolve_path(path)
+    if not os.path.isfile(p):
+        return {"ok": False, "output": "文件不存在：" + p}
+    try:
+        n = int(str(lines or 40))
+    except Exception:
+        n = 40
+    with open(p, "rb") as f:
+        f.seek(0, 2)
+        size = f.tell()
+        f.seek(max(0, size - 200000))
+        data = f.read()
+    rows = _decode(data).splitlines()
+    return {"ok": True, "output": "最后 %d 行（%s）：\n%s" % (min(n, len(rows)), os.path.basename(p), "\n".join(rows[-n:]))}
+
+
+
 def run_tool(name, args, confirm=False):
     try:
         if name not in _TOOL_NAMES and name in TOOL_ALIASES:
@@ -671,6 +1426,43 @@ def run_tool(name, args, confirm=False):
             return _fill_csv_links(args.get("links_file") or args.get("source") or "",
                                    args.get("csv_file") or args.get("target") or "",
                                    args.get("column") or "image_link")
+
+        if name == "type_text":
+            return _type_text(args.get("text", ""))
+        if name == "hotkey":
+            return _hotkey(args.get("keys", ""))
+        if name == "window":
+            return _window(args.get("action", "list"), args.get("title", ""), confirm)
+        if name == "find_files":
+            return _find_files(args.get("name", ""), args.get("root", ""), args.get("ext", ""))
+        if name == "file_op":
+            return _file_op(args.get("action", ""), args.get("source", ""), args.get("target", ""), confirm)
+        if name == "delete_file":
+            return _delete_file(args.get("path", ""), confirm)
+        if name == "archive":
+            return _archive(args.get("action", ""), args.get("path", ""), args.get("target", ""))
+        if name == "clipboard":
+            return _clipboard(args.get("action", "get"), args.get("text", ""))
+        if name == "sys_status":
+            return _sys_status()
+        if name == "proc":
+            return _proc(args.get("action", ""), args.get("value", ""), confirm)
+        if name == "launch":
+            return _launch(args.get("name", ""))
+        if name == "alias":
+            return _alias(args.get("action", ""), args.get("phrase", ""), args.get("command", ""))
+        if name == "memo":
+            return _memo(args.get("action", ""), args.get("text", ""))
+        if name == "git_op":
+            return _git_op(args.get("action", ""), args.get("repo", ""), args.get("message", ""), confirm)
+        if name == "net":
+            return _net(args.get("action", "ip"), args.get("target", ""))
+        if name == "env_check":
+            return _env_check()
+        if name == "batch_convert":
+            return _batch_convert(args.get("source", ""), args.get("ext", ""), confirm)
+        if name == "log_tail":
+            return _log_tail(args.get("path", ""), args.get("lines", "40"))
 
         if name == "run_cmd":
             cmd = str(args.get("cmd", "")).strip()
@@ -763,7 +1555,19 @@ def run_tool(name, args, confirm=False):
                 return {"ok": False, "output": "截屏只支持 Windows"}
             out = _run_ps(PS_SCREENSHOT)
             if os.path.exists(SCREEN):
-                return {"ok": True, "output": "截图已保存: " + SCREEN + (f" ({out})" if out and "%" not in out else "")}
+                # 只留最近 20 张：另存一份到 shots/ 并清理旧的
+                try:
+                    import shutil
+                    sd = os.path.join(DATA, "shots")
+                    os.makedirs(sd, exist_ok=True)
+                    copy_to = os.path.join(sd, "shot-%s.jpg" % _stamp())
+                    shutil.copy2(SCREEN, copy_to)
+                    shots = sorted(f for f in os.listdir(sd) if f.startswith("shot-"))
+                    for f in shots[:-20]:
+                        os.remove(os.path.join(sd, f))
+                except Exception:
+                    copy_to = SCREEN
+                return {"ok": True, "output": "截图已保存: " + copy_to + (f" ({out})" if out and "%" not in out else "")}
             return {"ok": False, "output": "截屏失败: " + (out or "未知错误")[:500]}
 
         if name == "screen_ocr":
@@ -805,7 +1609,8 @@ def run_tool(name, args, confirm=False):
                     win = line[7:].strip()
                 elif line.startswith("ITEM|"):
                     v = line[5:].strip()
-                    if v and v not in items:
+                    # 长段落文字（聊天正文等）不是按钮，丢掉；同名去重、最多 60 个
+                    if v and len(v) <= 30 and v not in items and len(items) < 60:
                         items.append(v)
                 elif line.startswith("CLOCK|"):
                     clock = line[6:].strip()
@@ -966,11 +1771,36 @@ def _ollama_tool_calls(tcs):
     return out
 
 
+def _ollama_msgs(messages):
+    """发给 Ollama 前把 assistant tool_calls 的 arguments 从 JSON 字符串还原成对象。
+    Ollama 只认对象；字符串会 400「Value looks like object, but can't find closing '}'」。"""
+    out = []
+    for m in messages:
+        tcs = m.get("tool_calls")
+        if not tcs:
+            out.append(m)
+            continue
+        m2 = dict(m)
+        fixed = []
+        for tc in tcs:
+            fn = dict(tc.get("function") or {})
+            a = fn.get("arguments")
+            if isinstance(a, str):
+                try:
+                    fn["arguments"] = json.loads(a) if a.strip() else {}
+                except Exception:
+                    fn["arguments"] = {}
+            fixed.append({**tc, "function": fn})
+        m2["tool_calls"] = fixed
+        out.append(m2)
+    return out
+
+
 def _ollama_chat(cfg, messages, tools, on_delta=None):
     """原生 Ollama /api/chat，think=False。on_delta 不为 None 时走流式。"""
     url = _ollama_url(cfg["base"], "/api/chat")
     stream = on_delta is not None
-    payload = {"model": cfg["model"], "messages": messages, "stream": bool(stream), "think": False,
+    payload = {"model": cfg["model"], "messages": _ollama_msgs(messages), "stream": bool(stream), "think": False,
                "options": {"num_ctx": int(cfg.get("num_ctx") or 16384), "num_predict": 512}}
     if tools:
         payload["tools"] = tools
@@ -1281,6 +2111,97 @@ def _tk(name, args):
     return (name, json.dumps(clean, sort_keys=True, ensure_ascii=False))
 
 
+_WEEK = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"]
+
+
+def _desk_name(p):
+    """给删除/启动用：只写文件名的，落到桌面。"""
+    p = str(p or "").strip().strip('"')
+    if not p:
+        return ""
+    cand = _resolve_path(p)
+    if os.path.exists(cand):
+        return cand
+    d = os.path.join(os.path.expanduser("~"), "Desktop", os.path.basename(p))
+    return d if os.path.exists(d) else cand
+
+
+def _fast_intent(text):
+    """本地秒答层：别名、时间日期、打开程序、系统状态 —— 不走大模型。
+
+    返回 ("reply", 文本) / ("tool", 工具名, 参数) / None（交给模型）。
+    """
+    t = str(text or "").strip()
+    if not t or len(t) > 40:
+        return None
+    aliases = load_json(ALIAS_FILE, {})
+    # 教别名：以后我说开工就是打开记事本 / 开工=打开记事本
+    m = re.match(r"^(?:以后|以后我|今后)?(?:我)?(?:说|喊)?\s*[「\"'（(]?([^「」\"'（）()=＝→，,]{1,10})[」\"'）)]?\s*(?:就是|＝|=|→|代表)\s*(.+?)[。.!！]?$", t)
+    if m:
+        return ("tool", "alias", {"action": "teach", "phrase": m.group(1).strip(), "command": m.group(2).strip()})
+    if re.match(r"^(别名列表|别名|看看别名|有哪些别名)[。!！?？]?$", t):
+        return ("tool", "alias", {"action": "list"})
+    m = re.match(r"^(?:忘记|删掉别名)\s*[「\"']?(.+?)[」\"']?[。!！?？]?$", t)
+    if m and m.group(1).strip() in aliases:
+        return ("tool", "alias", {"action": "forget", "phrase": m.group(1).strip()})
+    # 别名触发（长的先匹配）
+    for ph, cmd in sorted(aliases.items(), key=lambda kv: -len(kv[0])):
+        if t == ph or t.rstrip("。!！?？ ") == ph:
+            return _alias_to_intent(cmd, "")
+        if t.startswith(ph):
+            rest = t[len(ph):].strip(" ，,。!！?？")
+            return _alias_to_intent(cmd, rest)
+    # 时间 / 日期
+    if re.search(r"(现在几点|几点了|什么时间|报时|当前时间)", t):
+        return ("reply", "先生，现在是 " + time.strftime("%H:%M") + "。")
+    if re.search(r"(今天几号|今天日期|今天是什么日子|几月几号|星期几|周几)", t):
+        n = time.localtime()
+        return ("reply", "先生，今天是 %s，%s。" % (time.strftime("%Y-%m-%d", n), _WEEK[n.tm_wday]))
+    if re.match(r"^(系统状态|电脑状态|电脑卡不卡|看看系统|系统情况)[。!！?？]?$", t):
+        return ("tool", "sys_status", {})
+    if re.search(r"(最占内存|占内存|内存占用|哪个程序占)", t):
+        return ("tool", "sys_status", {})
+    if re.search(r"(python|node|git).*(版本|version)", t, re.I):
+        return ("tool", "env_check", {})
+    if re.search(r"(批量|全部|都).*(转|转换|改).*(webp|jpg|jpeg|png)", t, re.I) or re.search(r"转成\s*webp", t, re.I):
+        folder = "Desktop"
+        for k, v in (("桌面", "Desktop"), ("下载", "Downloads"), ("文档", "Documents"), ("图片", "Pictures")):
+            if k in t:
+                folder = v
+                break
+        return ("tool", "batch_convert", {"source": folder})
+    if re.search(r"(看看?|看下|读).{0,2}屏幕|屏幕上?(有|是)?什么|屏幕文字", t):
+        return ("tool", "screen_ocr", {})
+    if re.search(r"窗口.{0,4}(按钮|控件|有什么|有什么按钮)|当前窗口", t):
+        return ("tool", "list_window", {})
+    if re.search(r"桌面.{0,3}(有什么|有哪些|文件)", t) or re.match(r"^(桌面|桌面文件)[。!！?？]?$", t):
+        return ("tool", "list_dir", {"path": "Desktop"})
+    # 打开 X（本地直接开，不等模型）
+    m = re.match(r"^(?:帮我)?(?:打开|启动|开启|开一下)\s*(.+?)[。.!！]?$", t)
+    if m and m.group(1).strip():
+        return ("tool", "launch", {"name": m.group(1).strip()})
+    # 删除 X（走确认）
+    m = re.match(r"^(?:帮我)?(?:删掉|删除|删了|去掉|干掉)\s*(.+?)[。.!！]?$", t)
+    if m and m.group(1).strip():
+        return ("tool", "delete_file", {"path": _desk_name(m.group(1).strip())})
+    return None
+
+
+def _alias_to_intent(cmd, rest):
+    """把别名对应的命令（如「打开记事本」）翻成工具调用。"""
+    c = str(cmd or "").strip()
+    m = re.match(r"^(?:打开|启动|开启|开一下)\s*(.+)$", c)
+    if m:
+        return ("tool", "launch", {"name": (m.group(1).strip() + (" " + rest if rest else "")).strip()})
+    m = re.match(r"^(?:删掉|删除|删了)\s*(.+)$", c)
+    if m:
+        return ("tool", "delete_file", {"path": _desk_name(m.group(1).strip())})
+    for t in TOOLS:
+        if t["function"]["name"] == c:
+            return ("tool", c, {})
+    return ("reply", "别名「%s」对应的「%s」我还做不了，教我换成打开/删除之类的动作吧。" % (c, c))
+
+
 def agent_turn(cfg, messages, emit, confirm=False, confirm_id=None):
     """跑一轮 agent，事件通过 emit(dict) 发出去。"""
     queue = None
@@ -1293,6 +2214,22 @@ def agent_turn(cfg, messages, emit, confirm=False, confirm_id=None):
     executed = {}   # (name, args) -> 上次的 output；小模型常把同一个调用反复吐出来
     dup_rounds = 0
     nudge_used = False
+
+    if queue is None:
+        last_user = next((m.get("content") for m in reversed(messages) if m.get("role") == "user"), "")
+        fi = _fast_intent(last_user)
+        if fi and fi[0] == "reply":
+            emit({"type": "delta", "text": fi[1]})
+            messages.append({"role": "assistant", "content": fi[1]})
+            emit({"type": "done", "history": visible(messages)})
+            return
+        if fi and fi[0] == "tool":
+            # 本地秒答直接构造一次工具调用（走正常的卡片 / 确认 / 汇总流程）
+            _, tname, targs = fi
+            fake = {"id": "call_fast", "type": "function",
+                    "function": {"name": tname, "arguments": json.dumps(targs, ensure_ascii=False)}}
+            messages.append({"role": "assistant", "content": "", "tool_calls": [fake]})
+            queue = [(tname, targs, "call_fast")]
 
     # 确认续跑（queue 来自 PENDING）时，下一次问模型前先 delta_reset，清掉确认卡片前面的旧文字
     first_iter = queue is None
