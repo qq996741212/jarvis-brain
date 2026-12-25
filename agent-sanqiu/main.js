@@ -129,6 +129,59 @@ async function waitReady(ms = 15000) {
   return false;
 }
 
+// ---------- 本地 ollama 自启 ----------
+// 本机模型（base 指向 127.0.0.1:11434）不保证随登录一定在跑：ollama 进程挂了以后，
+// 三秋打开就是「连接被拒绝」（模型列表空、聊天报错）。启动时探一下，没在跑就拉起 ollama serve。
+function httpPing(url, timeout = 1200) {
+  return new Promise((resolve) => {
+    const req = http.get(url, { timeout }, (res) => { res.resume(); resolve(res.statusCode === 200); });
+    req.on('error', () => resolve(false));
+    req.on('timeout', () => { req.destroy(); resolve(false); });
+  });
+}
+
+function findOllama() {
+  const cands = [];
+  if (process.env.SANQIU_OLLAMA) cands.push(process.env.SANQIU_OLLAMA);
+  // 仓库布局 jarvis-brain/tools/ollama/ollama.exe（源码运行、win-unpacked 都能命中）
+  for (const rel of ['../../tools/ollama/ollama.exe', '../tools/ollama/ollama.exe', 'tools/ollama/ollama.exe']) {
+    cands.push(path.resolve(ROOT, rel));
+  }
+  try {
+    const r = spawnSync('where', ['ollama'], { encoding: 'utf8', timeout: 4000, windowsHide: true });
+    for (const line of String(r.stdout || '').split(/\r?\n/)) if (line.trim()) cands.push(line.trim());
+  } catch (e) {}
+  if (process.env.LOCALAPPDATA) cands.push(path.join(process.env.LOCALAPPDATA, 'Programs', 'Ollama', 'ollama.exe'));
+  for (const c of cands) { try { if (c && fs.existsSync(c)) return c; } catch (e) {} }
+  return null;
+}
+
+function wantsLocalOllama() {
+  try {
+    const cfg = JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'config.json'), 'utf8'));
+    const base = String(cfg.base || '').toLowerCase();
+    return !base || base.includes('11434') || base.includes('localhost') || base.includes('127.0.0.1');
+  } catch (e) { return true; }   // 没配置时默认就是本机模型
+}
+
+async function ensureOllama() {
+  if (await httpPing('http://127.0.0.1:11434/api/tags', 900)) return true;
+  const exe = findOllama();
+  if (!exe) { log('ollama not found (local model unavailable)'); return false; }
+  log('ollama not running, starting: ' + exe);
+  try {
+    const child = spawn(exe, ['serve'], { detached: true, stdio: 'ignore', windowsHide: true });
+    child.unref();
+  } catch (e) { log('ollama start failed: ' + e.message); return false; }
+  const deadline = Date.now() + 20000;
+  while (Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 500));
+    if (await httpPing('http://127.0.0.1:11434/api/tags', 900)) { log('ollama ready'); return true; }
+  }
+  log('ollama did not come up within 20s');
+  return false;
+}
+
 // ---------- window ----------
 function errorPage(title, detail) {
   const html = `<body style="font-family:'Microsoft YaHei',sans-serif;padding:36px;color:#1b2233;background:#eef3fb;height:100vh;margin:0">
@@ -220,6 +273,7 @@ if (!gotLock) {
     log('port ' + port);
     const py = findPython();
     if (py) startServer(py);
+    if (wantsLocalOllama()) ensureOllama().catch((e) => log('ensureOllama ' + e));
     createWindow(!!py);
   });
 
