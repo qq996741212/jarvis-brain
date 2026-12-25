@@ -93,6 +93,10 @@ TOOLS = [
             "csv_file": {"type": "string", "description": "要补数据的 csv 文件，可只写文件名"},
             "column": {"type": "string", "description": "填到 csv 的哪一列，默认 image_link"}},
             "required": ["links_file", "csv_file"]}}},
+    {"type": "function", "function": {
+        "name": "screen_ocr", "description": "看屏幕：截屏后用本机 Windows OCR 读出屏幕上的文字（按行，带坐标），返回文字列表",
+        "parameters": {"type": "object", "properties": {},
+                       "required": []}}},
 ]
 
 # ---------------------------------------------------------------- persistence
@@ -213,6 +217,73 @@ $ep.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawi
 $small.Save('__SCREEN__', $codec, $ep)
 Write-Output ('{0}x{1}' -f $w, $h)
 """.replace("__SCREEN__", SCREEN.replace("'", "''"))
+
+PS_SCREEN_PNG = r"""
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing
+$b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+$bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+$g = [System.Drawing.Graphics]::FromImage($bmp)
+$g.CopyFromScreen($b.Left, $b.Top, 0, 0, $bmp.Size)
+$bmp.Save('__OUT__', [System.Drawing.Imaging.ImageFormat]::Png)
+$g.Dispose(); $bmp.Dispose()
+Write-Output ('{0}x{1}' -f $b.Width, $b.Height)
+"""
+
+PS_OCR = r"""
+Add-Type -AssemblyName System.Drawing
+Add-Type -AssemblyName System.Runtime.WindowsRuntime
+$img = '__IMG__'
+$up = '__UP__'
+$scale = __SCALE__
+$src = [System.Drawing.Image]::FromFile($img)
+$w = [int]($src.Width * $scale); $h = [int]($src.Height * $scale)
+$maxs = 3600
+if ([Math]::Max($w, $h) -gt $maxs) { $k = $maxs / [Math]::Max($w, $h); $w = [int]($w * $k); $h = [int]($h * $k); $scale = $scale * $k }
+$bmp = New-Object System.Drawing.Bitmap $w, $h
+$g = [System.Drawing.Graphics]::FromImage($bmp)
+$g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+$g.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+$g.DrawImage($src, 0, 0, $w, $h)
+$bmp.Save($up, [System.Drawing.Imaging.ImageFormat]::Png)
+$g.Dispose(); $bmp.Dispose(); $src.Dispose()
+
+$asTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]
+function Await($t, $type) {
+  $m = $asTaskGeneric.MakeGenericMethod($type)
+  $nt = $m.Invoke($null, @($t))
+  $nt.Wait(-1) | Out-Null
+  $nt.Result
+}
+$null = [Windows.Storage.StorageFile,Windows.Storage,ContentType=WindowsRuntime]
+$null = [Windows.Media.Ocr.OcrEngine,Windows.Foundation,ContentType=WindowsRuntime]
+$null = [Windows.Graphics.Imaging.BitmapDecoder,Windows.Foundation,ContentType=WindowsRuntime]
+$null = [Windows.Globalization.Language,Windows.Globalization,ContentType=WindowsRuntime]
+
+$engine = $null
+foreach ($tag in @('zh-CN','zh-Hans-CN','en-US')) {
+  try { $lang = New-Object Windows.Globalization.Language $tag
+        $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage($lang)
+        if ($engine) { break } } catch {}
+}
+if (-not $engine) { $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages() }
+if (-not $engine) { Write-Output 'NOENGINE'; exit 1 }
+
+$file = Await ([Windows.Storage.StorageFile]::GetFileFromPathAsync($up)) ([Windows.Storage.StorageFile])
+$stream = Await ($file.OpenAsync([Windows.Storage.FileAccessMode]::Read)) ([Windows.Storage.Streams.IRandomAccessStream])
+$decoder = Await ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream)) ([Windows.Graphics.Imaging.BitmapDecoder])
+$sb = Await ($decoder.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])
+$res = Await ($engine.RecognizeAsync($sb)) ([Windows.Media.Ocr.OcrResult])
+Write-Output ('SIZE|{0}|{1}' -f [int]($w / $scale), [int]($h / $scale))
+foreach ($line in $res.Lines) {
+  $words = @($line.Words)
+  if ($words.Count -eq 0) { continue }
+  $txt = ($words | ForEach-Object { $_.Text }) -join ''
+  $x = [int]($words[0].BoundingRect.X / $scale)
+  $y = [int]($words[0].BoundingRect.Y / $scale)
+  Write-Output ('LINE|{0}|{1}|{2}' -f $x, $y, $txt)
+}
+"""
 
 PS_UI_WALK = r"""
 Add-Type -AssemblyName UIAutomationClient
@@ -694,6 +765,35 @@ def run_tool(name, args, confirm=False):
             if os.path.exists(SCREEN):
                 return {"ok": True, "output": "截图已保存: " + SCREEN + (f" ({out})" if out and "%" not in out else "")}
             return {"ok": False, "output": "截屏失败: " + (out or "未知错误")[:500]}
+
+        if name == "screen_ocr":
+            if os.name != "nt":
+                return {"ok": False, "output": "屏幕 OCR 只支持 Windows"}
+            img = os.path.join(DATA, "screen_full.png")
+            out = _run_ps(PS_SCREEN_PNG.replace("__OUT__", img.replace("'", "''")), timeout=60)
+            if not os.path.exists(img):
+                return {"ok": False, "output": "截屏失败: " + (out or "")[:200]}
+            up = os.path.join(DATA, "screen_ocr_up.png")
+            scr = (PS_OCR.replace("__IMG__", img.replace("'", "''"))
+                   .replace("__UP__", up.replace("'", "''"))
+                   .replace("__SCALE__", "2.0").replace("$maxs = 3600", "$maxs = 4200"))
+            txt = _run_ps(scr, timeout=90)
+            for f in (up, img):
+                try: os.remove(f)
+                except Exception: pass
+            if "NOENGINE" in txt:
+                return {"ok": False, "output": "本机没有 Windows OCR 语言包（需安装 zh-CN OCR；管理员 PowerShell: Add-WindowsCapability -Online -Name Language.OCR~~~zh-CN~0.0.1.0）"}
+            lines = []
+            for ln in txt.splitlines():
+                if ln.startswith("LINE|"):
+                    parts = ln.split("|", 3)
+                    if len(parts) == 4 and parts[3].strip():
+                        lines.append((int(parts[2]), int(parts[1]), parts[3].strip()))
+            if not lines:
+                return {"ok": True, "output": "（屏幕上没读到文字；可能全是图片/空白窗口）"}
+            lines.sort(key=lambda t: (t[0] // 14, t[1]))   # 自上而下、同行走左→右
+            body = "\n".join("%d|%d|%s" % (x, y, t) for y, x, t in lines[:70])
+            return {"ok": True, "output": "屏幕文字（x|y|内容，原始屏幕坐标）：\n" + body}
 
         if name == "list_window":
             if os.name != "nt":

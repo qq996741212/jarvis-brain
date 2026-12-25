@@ -98,11 +98,16 @@ python fetch_model.py        # 或双击「拉取本地模型.bat」
 
 ## 工具
 
-`run_cmd`、`read_file`、`write_file`、`list_dir`、`web_fetch`、`remember`、`screenshot`、`list_window`、`click_text`、`fill_csv_links`
+`run_cmd`、`read_file`、`write_file`、`list_dir`、`web_fetch`、`remember`、`screenshot`、`screen_ocr`、`list_window`、`click_text`、`fill_csv_links`
 
 - `fill_csv_links(links_file, csv_file, column="image_link")`：把 xlsx/csv/txt 里的 http(s) 链接逐条填进目标 csv —— 按第一行数据做模板补行、`id` 列接着现有最大编号往下排、已有链接跳过、改前自动备份 `.bak-时间戳`、写回 UTF-8(BOM)。文件名写错一点（如「QQ5表格.csv」）会在同目录/桌面按名字片段（QQ5）模糊匹配到真文件。实测：「桌面里的图片链接exel表格里的数据，粘贴到QQ5表格里去」→ `fill_csv_links` → 6 行补到 118 行、118 条唯一链接，再问一次直接回「已经有了，不用再填」
 
 - 危险命令（del/rm/format/shutdown/reg delete…）和覆盖已有文件会先弹确认卡片
+- `screen_ocr`：**看屏幕**。截全屏 PNG → 放大 2 倍（上限 4200px）→ 本机 Windows OCR（`Windows.Media.Ocr`，zh-CN）→ 返回带原始屏幕坐标的行文本（`x|y|内容`，按 y/x 排序，最多 70 行）。整次约 6 秒（截屏 2.4 s + OCR 3.7 s）。
+  - 依赖系统 OCR 语言包：已装 `Language.OCR~~~zh-CN~0.0.1.0`（管理员：`Add-WindowsCapability -Online -Name Language.OCR~~~zh-CN~0.0.1.0`，无需重启）。
+  - 实测：1.7B 收到「读一下当前屏幕的文字」会直接调 `screen_ocr` 并照读内容；Electron/Chromium 窗口读不到 UIA 控件树时这是兜底（`list_window`/`click_text` 抓不到）。
+  - 准确度：Win OCR 对小号中文常有错字（「文件」→「文亻牛」、「批量」→「批是」），URL/数字/英文基本对；放大到 2–3 倍提升明显，再大（>3×）无收益。
+  - 对比过 RapidOCR（PaddleOCR ONNX，pip 292 MB）：准很多但一张 6.7–11 s 且要自带 Python 环境，没采用。
 - `list_window` / `click_text` 走 UIAutomation；Chromium/Electron 类应用（包括 Hermes 和三秋自己）默认不向 UIA 暴露控件树，读不到时返回「没读到可点击控件」，这是真实现象，不是报错
 
 ## 后端接口（server.py，只监听 127.0.0.1）
