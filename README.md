@@ -15,6 +15,10 @@ jarvis-brain/
 
 目录：`agent-sanqiu/`，详细说明见 [`agent-sanqiu/README.md`](agent-sanqiu/README.md)。
 
+**免安装版本（下载即用）**
+
+到 [Releases · v1.0.0](https://github.com/qq996741212/jarvis-brain/releases/tag/v1.0.0) 下载 `sanqiu-1.0.0-win-x64.exe`（约 75 MB 单文件，双击即用，不需要 Node），只需本机有 Python 3.10+；用本地模型时再把 Ollama 和 `jarvis-brain` 模型准备好。校验值见同页 `.sha256` 文件。
+
 **环境要求**
 
 | 组件 | 说明 |

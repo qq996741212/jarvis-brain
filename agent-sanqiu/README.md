@@ -17,6 +17,7 @@
 3. 打包成单文件 EXE（可选）：
    - 双击 `打包EXE.bat`，或 `npm run dist`，产物 `dist\三秋-1.0.0.exe`（约 75 MB，未随仓库提交）
    - 打包后的 EXE 双击即用，不需要装 Node；本机仍需有可用的 Python 3（3.10+）
+   - 已发布版本：[Releases v1.0.0](https://github.com/qq996741212/jarvis-brain/releases/tag/v1.0.0) 的 `sanqiu-1.0.0-win-x64.exe`
 
 模型：默认走本机 Ollama 的 `jarvis-brain`（`http://127.0.0.1:11434/v1`，Key 留空即可）。没装本地模型时，点左下角「设置」换别的 OpenAI 兼容服务商，或在 `config.json` 里填 base / model / key。
 
