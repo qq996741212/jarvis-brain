@@ -59,3 +59,9 @@ sessions.json
 .env
 .env.local
 .env.*.local
+
+# v8 训练产物（大文件/私有）
+models/
+data/
+backups/
+train_v8/

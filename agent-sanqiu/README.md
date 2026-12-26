@@ -28,7 +28,7 @@ python fetch_model.py        # 或双击「拉取本地模型.bat」
 ```
 
 <!-- MODEL-BLOCK:START -->
-会从 [Release model-v5](https://github.com/qq996741212/jarvis-brain/releases/tag/model-v5) 下载 `jarvis-brain-v5-q4.gguf`（约 1.11 GB），校验 sha256，再 `ollama create jarvis-brain -f Modelfile`。最新两版（v6、v7）仅作者自用，不公开；以后每出新版就自动公开 v(n-2)。当前公开版由 [`models.json`](../models.json) 指定。手动装：把 gguf 和 `Modelfile-v5` 放同目录，`ollama create jarvis-brain -f Modelfile-v5`。
+会从 [Release model-v6](https://github.com/qq996741212/jarvis-brain/releases/tag/model-v6) 下载 `jarvis-brain-v6-q4.gguf`（约 1.11 GB），校验 sha256，再 `ollama create jarvis-brain -f Modelfile`。最新两版（v7、v8）仅作者自用，不公开；以后每出新版就自动公开 v(n-2)。当前公开版由 [`models.json`](../models.json) 指定。手动装：把 gguf 和 `Modelfile-v6` 放同目录，`ollama create jarvis-brain -f Modelfile-v6`。
 <!-- MODEL-BLOCK:END -->
 
 ## 界面（对照 Hermes Desktop）
