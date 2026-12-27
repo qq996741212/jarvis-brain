@@ -65,3 +65,7 @@ models/
 data/
 backups/
 train_v8/
+train_v8b/
+train_v9/
+train_v10/
+train_v*/
