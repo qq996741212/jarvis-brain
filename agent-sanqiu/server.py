@@ -100,6 +100,15 @@ SYSTEM = (
 DANGER = ("del ", "rm ", "rmdir", "rd /s", "format", "shutdown", "reg delete",
           "remove-item", "taskkill", "mkfs", "diskpart")
 
+# 4B 小模型靠规则管不住「编细节」和「随便时反问」，这里给 8 条示例做分寸锚点（放在 system 末尾，
+# 实测比写规矩有效：没有示例时它会回「给您泡了杯温茶/窗外那片云」，有了就变成「我定了：…」）
+FEWSHOT = """
+
+再说一遍分寸：先生把选择权交给你（随便/你定/都行/不知道）时，不要反问，直接替他定一件事并说完；他说累说烦时只顺着情绪说一句，别提活、别提文件。
+示例（只学分寸，不要照搬句子）：
+先生：随便 → 贾维斯：那我定了：把桌面最旧的几个文件列出来，您扫一眼要不要清。
+先生：我今天有点累 → 贾维斯：那就先歇着，别的事等会儿再说。"""
+
 TOOLS = [
     {"type": "function", "function": {
         "name": "run_cmd", "description": "在本机运行 shell 命令（Windows cmd），返回输出",
@@ -243,7 +252,7 @@ def system_prompt(local_model=False):
                         extra += f"\n技能 {name}:\n" + f.read()[:2000]
                 except Exception:
                     pass
-    return SYSTEM + extra
+    return SYSTEM + extra + FEWSHOT
 
 
 # ---------------------------------------------------------------- PowerShell bridge
@@ -1893,6 +1902,28 @@ _DELIB_RE = re.compile(r"(好的[,，]\s*(先生|用户)|用户(问|让|想|说)
 _DELIB_START_RE = re.compile(r"^\s*(用户|好的[,，]\s*用户|让我|首先|我需要|我应该|我得|我先|现在用户)")
 
 
+# ------- 闲聊里「编具体东西」的兜底：4B 拗不过自己的想象力，命中就让它重说一次 ---------
+_THINGS_RE = re.compile(
+    r"咖啡|茶|冰箱|微波炉|黄瓜|西瓜|木耳|西兰花|汤|菜谱|外卖|窗帘|台灯|沙发|靠枕|阳台|外套|"
+    r"被子|枕头|花盆|绿萝|鱼缸|猫|狗|它说|仿佛|宛如|像.{0,4}一样")
+_CHATTY_RE = re.compile(r"随便|你定|都行|不知道|你说呢|看你的|听你的|无聊|在吗|累了|好累|有点累|烦|"
+                        r"谢谢|辛苦|早上好|早安|晚安|不困|睡不着|吃什么|笑话|夸|没用|好笨|这么慢|"
+                        r"爱不爱|爱我|在不在|陪我|休息|歇|周末|天气")
+
+
+def _invents_things(user, reply):
+    """闲聊时凭空编出具体物品/食物/家电 → 判为不可信，触发重说。带工具调用的不动。"""
+    r = (reply or "").strip()
+    u = (user or "").strip()
+    if not r or "<tool_call" in r or len(r) > 120:
+        return False
+    if not _CHATTY_RE.search(u):
+        return False          # 不是闲聊（可能在办正事，提到文件名/内容不算编）
+    if re.search(r"C:\\\\|/[A-Za-z]|\.(txt|md|json|py|exe|png|log|xlsx|csv)", r):
+        return False          # 真在说文件，不拦
+    return bool(_THINGS_RE.search(r))
+
+
 def _looks_like_deliberation(text):
     """整段回复像「内心独白」而不是对先生说的话（以 用户/让我/首先… 开头）。"""
     t = (text or "").strip()
@@ -2297,6 +2328,19 @@ def agent_turn(cfg, messages, emit, confirm=False, confirm_id=None):
             if not tcs:
                 content = msg.get("content") or ""
                 delib = bool(msg.pop("_delib", False))
+                                # 闲聊里编出具体物品/食物（4B 拗不过想象力）：换一句话再说，别说这些
+                if not nudge_used and _invents_things(next((m.get("content") for m in reversed(messages) if m.get("role") == "user"), ""), content):
+                    nudge_used = True
+                    emit({"type": "delta_reset"})
+                    mm = messages[:-1] + [{"role": "user", "content": "刚才那句提到了咖啡/冰箱/菜这些具体东西，先生没问这些，你也不知道。重说一句，只说确实知道的，别编。"}]
+                    msg2 = llm_stream(cfg, mm, lambda t: emit({"type": "delta", "text": t}))
+                    c2 = (msg2.get("content") or "").strip()
+                    if c2 and not (msg2.get("tool_calls") or []):
+                        messages[-1] = {"role": "assistant", "content": c2}
+                        emit({"type": "done", "history": visible(messages)})
+                        return
+                    emit({"type": "delta", "text": content})
+
                 # 小模型偶尔把内心独白当回复（"用户提供的文件是…，所以…"）：让模型重答一次
                 if (delib or _looks_like_deliberation(content)) and not nudge_used:
                     nudge_used = True
