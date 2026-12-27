@@ -340,6 +340,10 @@ input, textarea { font: inherit; color: inherit; }
 .seg button:hover { color: var(--ink); }
 .seg button.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .hint { margin-top: 14px; font-size: 12.5px; color: var(--ink3); line-height: 1.75; }
+/* 语音页：两个滑块（贾维斯播报音量 / 我的麦克风灵敏度） */
+.slider-row { display: flex; align-items: center; gap: 12px; }
+.tab .slider-row input[type=range] { flex: 1; width: auto; padding: 0; border: 0; background: transparent; outline: 0; height: 24px; accent-color: var(--accent); }
+.slider-row .val { min-width: 46px; text-align: right; font: 12.5px var(--mono); color: var(--ink2); }
 .about-row { display: flex; justify-content: space-between; gap: 16px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
 .about-row span { color: var(--ink3); flex: none; }
 .about-row b { font-weight: 500; text-align: right; word-break: break-all; user-select: text; }

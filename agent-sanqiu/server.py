@@ -38,6 +38,50 @@ MEM = os.path.join(DATA, "memory.md")
 SKILLS = os.path.join(HERE, "skills")
 SCREEN = os.path.join(DATA, "screen.jpg")
 
+
+def _jarvis_cfg_path():
+    """贾维斯语音（jarvis-skydive）的 config.json：音量设置写这里。"""
+    d = os.environ.get("SANQIU_JARVIS_DIR") or os.path.join(os.path.expanduser("~"), "jarvis-skydive")
+    return os.path.join(d, "config.json")
+
+
+def _voice_get():
+    p = _jarvis_cfg_path()
+    if not os.path.exists(p):
+        return {"ok": False, "error": "没找到贾维斯语音配置：" + p}
+    try:
+        cfg = load_json(p, {})
+    except Exception as e:
+        return {"ok": False, "error": "读不了 %s：%s" % (p, e)}
+    return {"ok": True, "jarvis": int(cfg.get("speaker_volume", 100)), "me": int(cfg.get("mic_level", 50)), "path": p}
+
+
+def _voice_set(jarvis=None, me=None):
+    p = _jarvis_cfg_path()
+    if not os.path.exists(p):
+        return {"ok": False, "error": "没找到贾维斯语音配置：" + p}
+    try:
+        cfg = load_json(p, {})
+    except Exception as e:
+        return {"ok": False, "error": "读不了 %s：%s" % (p, e)}
+    def _clamp(v):
+        return max(0, min(100, int(round(float(v)))))
+    try:
+        if jarvis is not None:
+            cfg["speaker_volume"] = _clamp(jarvis)
+        if me is not None:
+            cfg["mic_level"] = _clamp(me)
+    except Exception:
+        return {"ok": False, "error": "数值不对"}
+    try:
+        # jarvis 那边自己也是 indent=2 写回的，保持同一格式
+        with open(p, "w", encoding="utf-8") as f:
+            json.dump(cfg, f, ensure_ascii=False, indent=2)
+    except Exception as e:
+        return {"ok": False, "error": "写不了 %s：%s" % (p, e)}
+    return {"ok": True, "jarvis": int(cfg.get("speaker_volume", 100)),
+            "me": int(cfg.get("mic_level", 50)), "path": p}
+
 DEFAULTS = {"base": "http://127.0.0.1:11434/v1", "model": "jarvis-brain", "key": "", "theme": "dark"}
 SYSTEM = (
     "你是先生的桌面管家「贾维斯」。称用户为先生。中文短答，先结论后解释，可以用 Markdown。"
@@ -2364,6 +2408,8 @@ class H(BaseHTTPRequestHandler):
             return self._send(200, {"ok": True, "time": time.time()})
         if p == "/api/models":
             return self._send(200, {"models": local_models()})
+        if p == "/api/voice":
+            return self._send(200, _voice_get())
         if p == "/api/state":
             cfg = get_cfg()
             skills = []
@@ -2411,6 +2457,9 @@ class H(BaseHTTPRequestHandler):
                     cfg[k] = v.strip()
             save_json(CFG, cfg)
             return self._send(200, {"ok": True})
+
+        if p == "/api/voice":
+            return self._send(200, _voice_set(data.get("jarvis"), data.get("me")))
 
         if p == "/api/test":
             cfg = get_cfg()

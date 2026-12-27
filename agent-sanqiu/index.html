@@ -126,6 +126,7 @@
       <div class="set-head">
         <div class="set-tabs">
           <button data-tab="model" class="on">模型</button>
+          <button data-tab="voice">语音</button>
           <button data-tab="look">外观</button>
           <button data-tab="about">关于</button>
         </div>
@@ -146,6 +147,24 @@
             <button class="btn" id="testCfg">测试连接</button>
             <span class="testRes" id="testRes"></span>
           </div>
+        </div>
+        <div class="tab" data-tab="voice">
+          <label>贾维斯的音量<span class="sub">他播报时的大小，只调他自己的语音，不动系统音量</span></label>
+          <div class="slider-row">
+            <input type="range" id="volJarvis" min="0" max="100" step="5" value="100">
+            <span class="val" id="volJarvisVal">100%</span>
+          </div>
+          <label>我的音量<span class="sub">麦克风灵敏度：调大一点，小声说「贾维斯」也能听到</span></label>
+          <div class="slider-row">
+            <input type="range" id="volMe" min="0" max="100" step="5" value="50">
+            <span class="val" id="volMeVal">50%</span>
+          </div>
+          <div class="set-actions">
+            <button class="btn primary" id="saveVoice">保存</button>
+            <button class="btn" id="reloadVoice">重新读取</button>
+            <span class="testRes" id="voiceRes"></span>
+          </div>
+          <p class="hint">改的是贾维斯语音那份 config.json（jarvis-skydive），他每秒巡一次盘，1 秒内生效、不用重启。没装贾维斯语音时会提示找不到配置。</p>
         </div>
         <div class="tab" data-tab="look">
           <label>主题</label>

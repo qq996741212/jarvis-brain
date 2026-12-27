@@ -500,6 +500,7 @@ function runPaletteSel() {
 /* ---------------------------------------------------------------- 设置 */
 function openSettings() {
   api('/api/models').then((r) => { setLocalModels(r && r.models); renderPresets(); }).catch(() => {});
+  loadVoice();
   $('#cfgBase').value = state.cfg.base || '';
   $('#cfgModel').value = state.cfg.model || '';
   $('#cfgKey').value = '';
@@ -531,6 +532,32 @@ async function saveConfig() {
   if (k) state.hasKey = true;
   $('#modelName').textContent = body.model;
   closeSettings(); toast('已保存');
+}
+
+/* ---- 语音：贾维斯播报音量 / 我的麦克风灵敏度（写进 jarvis-skydive/config.json） */
+function voiceLabels() {
+  $('#volJarvisVal').textContent = $('#volJarvis').value + '%';
+  $('#volMeVal').textContent = $('#volMe').value + '%';
+}
+async function loadVoice() {
+  const res = $('#voiceRes');
+  try {
+    const r = await api('/api/voice');
+    if (!r.ok) { res.textContent = '✗ ' + (r.error || '读不到贾维斯语音配置'); res.className = 'testRes err'; return; }
+    $('#volJarvis').value = r.jarvis; $('#volMe').value = r.me;
+    voiceLabels();
+    res.textContent = r.path || ''; res.className = 'testRes';
+  } catch (e) { res.textContent = '✗ ' + e.message; res.className = 'testRes err'; }
+}
+async function saveVoice() {
+  const res = $('#voiceRes');
+  res.textContent = '保存中…'; res.className = 'testRes';
+  try {
+    const r = await api('/api/voice', { jarvis: +$('#volJarvis').value, me: +$('#volMe').value });
+    if (!r.ok) { res.textContent = '✗ ' + (r.error || '保存失败'); res.className = 'testRes err'; return; }
+    res.textContent = '✓ 已保存：贾维斯 ' + r.jarvis + '% · 我 ' + r.me + '%（他 1 秒内生效）';
+    res.className = 'testRes ok';
+  } catch (e) { res.textContent = '✗ ' + e.message; res.className = 'testRes err'; }
 }
 
 /* ---------------------------------------------------------------- 模型菜单 */
@@ -616,6 +643,9 @@ function bind() {
     $$('.set-body .tab').forEach((t) => t.classList.toggle('on', t.dataset.tab === b.dataset.tab));
   });
   $$('#themeSeg button').forEach((b) => b.onclick = () => setTheme(b.dataset.theme));
+  ['#volJarvis', '#volMe'].forEach((id) => $(id).addEventListener('input', voiceLabels));
+  $('#saveVoice').onclick = saveVoice;
+  $('#reloadVoice').onclick = loadVoice;
   $('#modelBtn').onclick = (e) => { e.stopPropagation(); openModelMenu($('#modelBtn')); };
   $('#paletteBtn').onclick = openPalette;
   $('#themeBtn').onclick = () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
