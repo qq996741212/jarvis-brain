@@ -49,15 +49,15 @@ npm start        # 或双击「诊断启动.bat」
 权重不进 git（约 1.11 GB）。下面这块由 `tools/publish_public_model.py` 自动维护，元数据在 [`models.json`](models.json)：
 
 <!-- MODEL-BLOCK:START -->
-公开版通过 GitHub Release 分发（权重不进 git，约 1.11 GB）：
+公开版通过 GitHub Release 分发（权重不进 git，约 2.08 GB）：
 
 | 版本 | 状态 | 下载 |
 | --- | --- | --- |
-| **v8** | 当前公开的最新版 | [model-v8](https://github.com/qq996741212/jarvis-brain/releases/tag/model-v8)：`jarvis-brain-v8-q4.gguf` + `.sha256` + `Modelfile-v8` |
-| v9、v10 | 最新两版，仅作者自用 | 不公开 |
-| v7、v6、v5、v4、v2、v1 | 更早版本（未单独发布） | 需要再发请提 issue |
+| **v11** | 当前公开的最新版 | [model-v11](https://github.com/qq996741212/jarvis-brain/releases/tag/model-v11)：`jarvis-brain-v11-q3.gguf` + `.sha256` + `Modelfile-v11` |
+| v12、v13 | 最新两版，仅作者自用 | 不公开 |
+| v10、v9、v8、v7、v6、v5、v4、v2、v1 | 更早版本（未单独发布） | 需要再发请提 issue |
 
-**分发规则**：最新两版（目前 v9、v10）只留自用；从倒数第三版起公开，以后每训练出一个新版本就自动公开 v(n-2) 及更早。
+**分发规则**：最新两版（目前 v12、v13）只留自用；从倒数第三版起公开，以后每训练出一个新版本就自动公开 v(n-2) 及更早。
 
 当前公开版元数据在 [`models.json`](models.json)，`fetch_model.py` 就按它拉取。
 <!-- MODEL-BLOCK:END -->
