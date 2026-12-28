@@ -88,6 +88,7 @@ SYSTEM = (
     "你有工具可以直接操作这台电脑，不要说“我做不到/没法操作电脑”：需要查看文件、跑命令、截屏、看窗口时就直接调用对应工具。"
     "删除、覆盖已有文件、付款、对外发送这类危险操作也照常调用工具，系统会自动向先生请求确认，你不用自己先拒绝。"
     "拿到工具结果后按实际结果回答，不编造，没验证不说做好了。只输出给先生看的最终回复，不要输出思考过程或自我分析。"
+    "路径和文件名一律照抄先生原话里的字，绝不翻译成英文（先生说「时间.txt」就写 时间.txt，不许写 time.txt）。"
     "\n\n说话规矩：沉稳、温暖、克制，偶尔一句轻的冷幽默；不撒娇、不文艺腔、不堆比喻、不写“已执行/状态：成功”这种汇报腔。"
     "闲聊 1-2 句、35 字以内；不要每句都问“还需要什么”。"
     "\n严禁编造具体事实：不许虚构食物、饮料、家电、物品、房间、别人的名字、数字、时长、日期，也不许提"
@@ -1927,25 +1928,67 @@ def _invents_things(user, reply):
     return bool(_THINGS_RE.search(r))
 
 
-_CLAIM_RE = re.compile(r"已经|已把|已存|放进|加到|写好|保存好|存到|存进|写进|转成|转为|结束(了)?(那个|这个)?进程|"
-                       r"就(把|给)?(您)?(删|存|写|放|转|关|杀)了|帮您(放|存|写|转|删|加)好|"
-                       r"(存|写|放|加|转|关|记|弄|办|做)好了|记下了|加上了|已经?帮您")
-_MULTI_RE = re.compile(r"然后|再|接着|并且|并|顺便|最后|存到|存进|写进|放进|加到|记进|转成|转为|"
-                       r"放到|保存|发给|删掉.*再|列表.*再")
+_MULTI_RE = re.compile(r"(然后|再|接着|顺便|最后|并且|有就|就).{0,14}"
+                       r"(存|写|放|加|记|转|删|关|结束|杀|复制|拷|建|压|解|提交|保存|发|打|按|点|截)"
+                       r"|存到|存进|写进|放进|加到|记进|转成|转为|放到|记到|拷到|复制到")
+_ACTION_VERB = re.compile(r"存|写|放|加|记|转|删|关|结束|杀|复制|拷|建|压|解|提交|保存")
+
+
+def _next_step_hint(user, executed, last_out):
+    """模型只用嘴说了结时，给它一句「下一步调哪个工具」的明确提示（4B 说清楚才会真调）。"""
+    u = (user or "")
+    out = (last_out or "").strip().replace("\n", " ")[:60]
+    if re.search(r"待办|记个事|记一下|记进|加到待办|加到清单|记下", u):
+        return "还剩一步：把内容记进待办。请调用 memo（action=add，text=%s）。" % (out or "上一步读到的内容")
+    m = re.search(r"(?:存到|存进|存成|写进|写到|放到|放进)\s*(?:桌面|Desktop)[/\\]?的?\s*([^\s，。,]+)", u)
+    if m or re.search(r"存到|存进|存成|写进|写到|保存到", u):
+        name = m.group(1) if m else "文件.txt"
+        if not re.search(r"\.\w+$", name):
+            name += ".txt"
+        return "还剩一步：把内容写进文件。请调用 write_file（path=Desktop/%s，content=%s）。" % (name, out or "上一步的内容")
+    if re.search(r"删|清掉|清理", u):
+        return "还剩一步：删掉那个文件。请调用 delete_file（path=上一步提到的路径）。"
+    if re.search(r"webp|转格式|转成", u, re.I):
+        return "还剩一步：批量转换。请调用 batch_convert。"
+    if re.search(r"提交|commit", u):
+        return "还剩一步：提交改动。请调用 git_op（action=commit，message=update）。"
+    if re.search(r"结束|杀掉|关掉那个进程|终止", u):
+        return "还剩一步：结束那个进程。请调用 proc（action=kill，value=上一步的 PID）。"
+    if re.search(r"关掉|关闭", u) and re.search(r"窗口|记事本|浏览器", u):
+        return "还剩一步：关闭窗口。请调用 window（action=close，title=上一步的窗口名）。"
+    if re.search(r"拷|复制到|复制进", u):
+        return "还剩一步：复制文件。请调用 file_op（action=copy，source=上一步的文件，target=目标目录）。"
+    if re.search(r"打成|压缩|zip", u, re.I):
+        return "还剩一步：打包。请调用 archive（action=create，path=Desktop/打包.zip，target=上一步的目录）。"
+    if re.search(r"解压", u):
+        return "还剩一步：解压。请调用 archive（action=extract，path=上一步的压缩包，target=Desktop/解压）。"
+    if re.search(r"点(一下)?[「\"]?[\u4e00-\u9fa5]{2,6}[」\"]?|点击", u):
+        m2 = re.search(r"点(?:一下)?[「\"]?([\u4e00-\u9fa5]{2,6})[」\"]?", u)
+        return "还剩一步：点击控件。请调用 click_text（text=%s）。" % (m2.group(1) if m2 else "按钮名")
+    if re.search(r"ctrl\+|alt\+|按一下|按 ", u, re.I):
+        m3 = re.search(r"((?:ctrl|alt|shift|win)\+[a-z]+)", u, re.I)
+        return "还剩一步：发快捷键。请调用 hotkey（keys=%s）。" % (m3.group(1) if m3 else "ctrl+s")
+    if re.search(r"列一下|看一下|看看|查一下", u):
+        return None
+    return "还没做完，请继续调用工具。"
 
 
 def _claims_done_without_tool(user, reply, executed):
-    """一轮里只调过一个工具（或一个都没调），回复却用嘴说「已经放进待办了」——典型的 4B 假装做完。
-    命中就让模型把剩下的那步真正调用出来。"""
+    """先生一句话里要办两件事（第二件是明确的操作动词），模型只调了一个工具就开口说了结。
+    这时不管它用词是「已经放进」还是「直接加进就是了」，都让它把第二步真正调出来。"""
     r = (reply or "").strip()
     u = (user or "").strip()
-    if not r or "<tool_call" in r:
-        return False
-    if not _MULTI_RE.search(u) or not _CLAIM_RE.search(r):
+    if not r or "<tool_call" in r or len(r) > 200:
         return False
     if len(executed) >= 2:
-        return False        # 已经调过两个工具，那就是在总结
-    return len(r) <= 160
+        return False        # 已经调过两个工具，那是在总结
+    if not _MULTI_RE.search(u):
+        return False
+    # 排除「…再告诉我/再说/再列一下」这类只是要一句话说明的
+    tail = u[u.rfind("再"):] if "再" in u else u
+    if not _ACTION_VERB.search(u):
+        return False
+    return True
 
 
 def _strip_speaker_prefix(text):
@@ -2058,6 +2101,8 @@ def _finalize_msg(msg, on_delta, streamed=False):
     else:
         # 解析失败（小模型 JSON 写坏）：至少别把 <tool_call> 块显示在正文里
         msg["content"] = re.sub(r"<tool_call>.*?</tool_call>", "", raw, flags=re.S).strip()
+        if "<tool_call" in msg["content"]:
+            msg["content"] = msg["content"].split("<tool_call", 1)[0].strip()
     if msg.get("content"):
         if _looks_like_deliberation(msg["content"]):
             msg["_delib"] = True
@@ -2372,8 +2417,9 @@ def agent_turn(cfg, messages, emit, confirm=False, confirm_id=None):
                 if not nudge_used and _claims_done_without_tool(_lu, content, executed):
                     nudge_used = True
                     emit({"type": "delta_reset"})
-                    mm = messages[:-1] + [{"role": "user", "content":
-                        "你刚才只用嘴说已经做了，可工具只调了一部分。剩下的那一步请直接输出 <tool_call> 调用工具，别用嘴说做完。"}]
+                    _hint = _next_step_hint(_lu, executed, list(executed.values())[-1] if executed else "") or \
+                        "剩下的那一步请直接输出 <tool_call> 调用工具，别用嘴说做完。"
+                    mm = messages[:-1] + [{"role": "user", "content": _hint}]
                     msg2 = llm_stream(cfg, mm, lambda t: emit({"type": "delta", "text": t}))
                     _c2 = (msg2.get("content") or "")
                     _calls = msg2.get("tool_calls") or []
