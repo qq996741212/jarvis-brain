@@ -105,9 +105,12 @@ DANGER = ("del ", "rm ", "rmdir", "rd /s", "format", "shutdown", "reg delete",
 FEWSHOT = """
 
 再说一遍分寸：先生把选择权交给你（随便/你定/都行/不知道）时，不要反问，直接替他定一件事并说完；他说累说烦时只顺着情绪说一句，别提活、别提文件。
-示例（只学分寸，不要照搬句子）：
-先生：随便 → 贾维斯：那我定了：把桌面最旧的几个文件列出来，您扫一眼要不要清。
-先生：我今天有点累 → 贾维斯：那就先歇着，别的事等会儿再说。"""
+示例（只学分寸，不要照搬句子，也不要带“贾维斯：”这种前缀）：
+他说「随便」→ 你答：那我定了：把桌面最旧的几个文件列出来，您扫一眼要不要清。
+他说「我今天有点累」→ 你答：那就先歇着，别的事等会儿再说。
+他说「你爱我吗」→ 你答：我是您管家，谈不上爱不爱，但您的事我都会认真办。
+他说「你真没用」→ 你答：是我没办明白，这就重做。
+还有：一事一步做完再回报。先生一句话里要办两件事（带「然后/再/顺便/存到/加到」）时，一件工具办完就接着调下一个工具，别用嘴说“已经办好了”。"""
 
 TOOLS = [
     {"type": "function", "function": {
@@ -1924,6 +1927,36 @@ def _invents_things(user, reply):
     return bool(_THINGS_RE.search(r))
 
 
+_CLAIM_RE = re.compile(r"已经|已把|已存|放进|加到|写好|保存好|存到|存进|写进|转成|转为|结束(了)?(那个|这个)?进程|"
+                       r"就(把|给)?(您)?(删|存|写|放|转|关|杀)了|帮您(放|存|写|转|删|加)好|"
+                       r"(存|写|放|加|转|关|记|弄|办|做)好了|记下了|加上了|已经?帮您")
+_MULTI_RE = re.compile(r"然后|再|接着|并且|并|顺便|最后|存到|存进|写进|放进|加到|记进|转成|转为|"
+                       r"放到|保存|发给|删掉.*再|列表.*再")
+
+
+def _claims_done_without_tool(user, reply, executed):
+    """一轮里只调过一个工具（或一个都没调），回复却用嘴说「已经放进待办了」——典型的 4B 假装做完。
+    命中就让模型把剩下的那步真正调用出来。"""
+    r = (reply or "").strip()
+    u = (user or "").strip()
+    if not r or "<tool_call" in r:
+        return False
+    if not _MULTI_RE.search(u) or not _CLAIM_RE.search(r):
+        return False
+    if len(executed) >= 2:
+        return False        # 已经调过两个工具，那就是在总结
+    return len(r) <= 160
+
+
+def _strip_speaker_prefix(text):
+    """模型偶尔照 few-shot 的格式把「贾维斯：」当正文前缀输出，去掉它。"""
+    t = (text or "").strip()
+    m = re.match(r"^(贾维斯|Jarvis)\s*[：:]\s*", t)
+    if m and len(t) > m.end():
+        return t[m.end():].lstrip()
+    return t
+
+
 def _looks_like_deliberation(text):
     """整段回复像「内心独白」而不是对先生说的话（以 用户/让我/首先… 开头）。"""
     t = (text or "").strip()
@@ -1972,6 +2005,13 @@ def _collapse_repeat(text):
         rest = [l for l in lines[1:] if l.strip()]
         if first and rest and all(difflib.SequenceMatcher(None, first, l.strip()).ratio() > 0.62 for l in rest):
             return lines[0]
+    # 同一句在末尾又抄一遍（可能是整句带标点的重复，长度略有出入）
+    m = len(t)
+    for cut in range(m // 3, m - 8):
+        tail = t[cut:].strip()
+        head = t[:cut].strip()
+        if len(tail) >= 10 and len(head) >= 10 and difflib.SequenceMatcher(None, head[-len(tail):], tail).ratio() > 0.82:
+            return t[:cut].strip().rstrip("。；;，,")
     return text
 
 
@@ -2021,7 +2061,7 @@ def _finalize_msg(msg, on_delta, streamed=False):
     if msg.get("content"):
         if _looks_like_deliberation(msg["content"]):
             msg["_delib"] = True
-        msg["content"] = _collapse_repeat(_strip_deliberation(msg["content"]))
+        msg["content"] = _collapse_repeat(_strip_deliberation(_strip_speaker_prefix(msg["content"])))
     if msg.get("content") and not streamed:
         on_delta(msg["content"])
     return msg
@@ -2327,6 +2367,56 @@ def agent_turn(cfg, messages, emit, confirm=False, confirm_id=None):
             tcs = msg.get("tool_calls") or []
             if not tcs:
                 content = msg.get("content") or ""
+                # 多步任务：模型常把第二步「用嘴做完」（"已经放进待办了"）却没真的调工具
+                _lu = next((m.get("content") for m in reversed(messages) if m.get("role") == "user"), "")
+                if not nudge_used and _claims_done_without_tool(_lu, content, executed):
+                    nudge_used = True
+                    emit({"type": "delta_reset"})
+                    mm = messages[:-1] + [{"role": "user", "content":
+                        "你刚才只用嘴说已经做了，可工具只调了一部分。剩下的那一步请直接输出 <tool_call> 调用工具，别用嘴说做完。"}]
+                    msg2 = llm_stream(cfg, mm, lambda t: emit({"type": "delta", "text": t}))
+                    _c2 = (msg2.get("content") or "")
+                    _calls = msg2.get("tool_calls") or []
+                    if not _calls and "<tool_call" in _c2:
+                        _clean, _parsed = parse_text_tool_calls(_c2)
+                        msg2["content"] = _clean
+                        _calls = [{"id": "call_" + uuid.uuid4().hex[:8], "type": "function",
+                                   "function": {"name": n, "arguments": json.dumps(a, ensure_ascii=False)}}
+                                  for n, a in _parsed]
+                        msg2["tool_calls"] = _calls
+                    if _calls:
+                        messages.append(msg2)
+                        _ran = False
+                        for call in _calls:
+                            fn = call.get("function", {})
+                            try:
+                                _args = json.loads(fn.get("arguments") or "{}")
+                            except Exception:
+                                _args = {}
+                            _nm = fn.get("name", "")
+                            _cid = call.get("id") or "call_x"
+                            emit({"type": "tool", "id": _cid, "name": _nm, "args": _args})
+                            _res = run_tool(_nm, _args, confirm)
+                            if _res.get("need_confirm"):
+                                emit({"type": "tool_result", "id": _cid, "ok": False, "confirm": True,
+                                      "output": _res.get("prompt", "需要确认")})
+                                _ran = False
+                                break
+                            executed[_tk(_nm, _args)] = _res.get("output", "")
+                            messages.append({"role": "tool", "tool_call_id": _cid,
+                                             "content": _res.get("output", "")})
+                            emit({"type": "tool_result", "id": _cid, "ok": bool(_res.get("ok")),
+                                  "output": _res.get("output", "")})
+                            _ran = True
+                        if _ran:
+                            continue
+                    if _c2.strip():
+                        messages[-1] = {"role": "assistant", "content": _c2.strip()}
+                        emit({"type": "delta", "text": _c2.strip()})
+                        emit({"type": "done", "history": visible(messages)})
+                        return
+                    emit({"type": "delta", "text": content})
+
                 delib = bool(msg.pop("_delib", False))
                                 # 闲聊里编出具体物品/食物（4B 拗不过想象力）：换一句话再说，别说这些
                 if not nudge_used and _invents_things(next((m.get("content") for m in reversed(messages) if m.get("role") == "user"), ""), content):
