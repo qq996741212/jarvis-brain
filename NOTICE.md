@@ -3,8 +3,8 @@
 ## 模型权重分发规则
 
 <!-- MODEL-BLOCK:START -->
-- **最新两版只留作者自用，不公开**（目前是 v12、v13）。
-- **倒数第三版及更早公开**（目前最新公开版为 v11，见 [model-v11](https://github.com/qq996741212/jarvis-brain/releases/tag/model-v11)；元数据在 `models.json`）。
+- **最新两版只留作者自用，不公开**（目前是 v13、v14）。
+- **倒数第三版及更早公开**（目前最新公开版为 v12，见 [model-v12](https://github.com/qq996741212/jarvis-brain/releases/tag/model-v12)；元数据在 `models.json`）。
 - 以后每次训练出新版本，按同样规则自动公开 v(n-2) 及更早，最新两版始终不公开。
 <!-- MODEL-BLOCK:END -->
 
