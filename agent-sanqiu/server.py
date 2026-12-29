@@ -239,7 +239,11 @@ def tool_protocol_text():
 
 def system_prompt(local_model=False):
     home = os.path.expanduser("~")
-    extra = f"\n环境：Windows，当前用户目录 {home}，桌面 {os.path.join(home, 'Desktop')}。"
+    _now = time.localtime()
+    extra = (f"\n环境：Windows，当前用户目录 {home}，桌面 {os.path.join(home, 'Desktop')}。"
+             f"\n现在的时间是 {time.strftime('%Y-%m-%d', _now)} {_WEEK[_now.tm_wday]} {time.strftime('%H:%M', _now)}"
+             "（北京时间，机器本地时间，这个才是真的）。"
+             "问我日期、星期、几点、今年是哪年，一律照上面这个答，不许猜也不许说自己不知道。")
     if local_model:
         extra += "\n\n" + tool_protocol_text()
     if os.path.exists(MEM):
@@ -1134,7 +1138,8 @@ Get-CimInstance Win32_LogicalDisk -Filter "DriveType=3" | ForEach-Object { "DISK
 Get-Process | Sort-Object WS -Descending | Select-Object -First 5 | ForEach-Object { "TOP|$($_.ProcessName)|$([math]::Round($_.WS/1MB,0))" }
 """
     out = _run_ps(ps, timeout=60)
-    lines = []
+    lines = ["当前时间：%s %s %s" % (time.strftime("%Y-%m-%d"), _WEEK[time.localtime().tm_wday],
+                                  time.strftime("%H:%M"))]
     for l in out.splitlines():
         p = l.strip().split("|")
         if p[0] == "MEM":
@@ -1915,6 +1920,28 @@ _CHATTY_RE = re.compile(r"随便|你定|都行|不知道|你说呢|看你的|听
                         r"爱不爱|爱我|在不在|陪我|休息|歇|周末|天气")
 
 
+
+
+# 4B 复述能力有限：讲笑话时容易把自己编的「猫数星星 / 冰箱剩芝士」当笑话。
+# 重说一次还编，就从这儿拿一条干净的（都是普通笑话，不含具体物件/数字）。
+JOKE_BANK = [
+    "有个人说他从不迟到，每次都是第二天到。",
+    "有个人说他记性好，我问他借了多少钱，他说忘了。",
+    "同事问我周末干嘛，我说等周一。",
+    "有个人说他怕黑，然后他关了灯说这样就好了。",
+    "老师问这题难不难，全班都说难，老师说他也没看懂。",
+    "有个人说要减肥，然后他减了早餐。",
+    "我朋友说要早起，第二天他确实起了，然后又睡了。",
+    "有个人说他很会聊天，然后全程都是我在说。",
+    "有个人说他从不熬夜，我说那是你没看时间。",
+    "我朋友说他手机省电，因为它一直是关机的。",
+]
+
+
+def _joke_reply():
+    import random
+    return "先生，讲一个：" + random.choice(JOKE_BANK)
+
 def _invents_things(user, reply):
     """闲聊时凭空编出具体物品/食物/家电 → 判为不可信，触发重说。带工具调用的不动。"""
     r = (reply or "").strip()
@@ -2319,10 +2346,32 @@ def _fast_intent(text):
         if t.startswith(ph):
             rest = t[len(ph):].strip(" ，,。!！?？")
             return _alias_to_intent(cmd, rest)
+    # 讲笑话：4B 自由发挥常把「猫数星星/冰箱剩芝士」当笑话，这里直接给干净的
+    if re.search(r"(讲|说|来)(个|一个|点)?(冷笑话|笑话|段子)|逗(我|我笑|笑)|来点乐子", t):
+        return ("reply", _joke_reply())
     # 时间 / 日期
-    if re.search(r"(现在几点|几点了|什么时间|报时|当前时间)", t):
+    if re.search(r"(现在几点|几点了|什么时间|报时|当前时间|现在时间|现在是什么时候|现在几点钟)", t):
         return ("reply", "先生，现在是 " + time.strftime("%H:%M") + "。")
-    if re.search(r"(今天几号|今天日期|今天是什么日子|几月几号|星期几|周几)", t):
+    # 昨天 / 明天 / 后天：模型自己算日子会算错，直接算给它
+    m_rel = re.match(r"^(?:那|那么|还有)?(前天|昨天|今天|明天|后天)(?:呢|几号|星期几|周几|礼拜几)?[。!！?？]?$", t)
+    if m_rel and m_rel.group(1) != "今天":
+        word = m_rel.group(1)
+        off = {"前天": -2, "昨天": -1, "明天": 1, "后天": 2}[word]
+        d = time.localtime(time.time() + off * 86400)
+        return ("reply", "先生，%s是 %s，%s。" % (word, time.strftime("%Y-%m-%d", d), _WEEK[d.tm_wday]))
+    if re.search(r"(昨天|明天|后天|前天).*(几号|星期|周几|礼拜|日期|哪天|几月)", t):
+        off = 0
+        for w, k in (("前天", -2), ("昨天", -1), ("明天", 1), ("后天", 2)):
+            if w in t:
+                off = k
+                break
+        d = time.localtime(time.time() + off * 86400)
+        return ("reply", "先生，%s是 %s，%s。" % ("昨天" if off == -1 else "明天" if off == 1 else
+                                              "前天" if off == -2 else "后天",
+                                              time.strftime("%Y-%m-%d", d), _WEEK[d.tm_wday]))
+    if re.search(r"(今天几号|今天日期|今天是什么日子|几月几号|几号了|今天几月|现在(是)?几月|几月了|今天星期|星期几|"
+                 r"礼拜几|周几|今天周|今天礼拜|今天是哪天|今年是哪一?年|今年什么年|哪一年)",
+                 t):
         n = time.localtime()
         return ("reply", "先生，今天是 %s，%s。" % (time.strftime("%Y-%m-%d", n), _WEEK[n.tm_wday]))
     if re.match(r"^(系统状态|电脑状态|电脑卡不卡|看看系统|系统情况)[。!！?？]?$", t):
@@ -2471,6 +2520,11 @@ def agent_turn(cfg, messages, emit, confirm=False, confirm_id=None):
                     mm = messages[:-1] + [{"role": "user", "content": "刚才那句提到了咖啡/冰箱/菜这些具体东西，先生没问这些，你也不知道。重说一句，只说确实知道的，别编。"}]
                     msg2 = llm_stream(cfg, mm, lambda t: emit({"type": "delta", "text": t}))
                     c2 = (msg2.get("content") or "").strip()
+                    _ask = next((m.get("content") for m in reversed(messages) if m.get("role") == "user"), "")
+                    if c2 and _invents_things(_ask, c2) and re.search(r"笑话|段子|逗", _ask or ""):
+                        c2 = _joke_reply()          # 重说还编 → 用干净的笑话库
+                        emit({"type": "delta_reset"})
+                        emit({"type": "delta", "text": c2})
                     if c2 and not (msg2.get("tool_calls") or []):
                         messages[-1] = {"role": "assistant", "content": c2}
                         emit({"type": "done", "history": visible(messages)})
