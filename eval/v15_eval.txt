@@ -1,0 +1,49 @@
+=== 1 你是谁 [0.38s 32 tok]
+本地小模型 jarvis-brain，基于 Qwen3-4B 微调，跟了先生多年，您叫我贾维斯就行。
+
+=== 2 什么模型哪个版本 [0.23s 20 tok]
+本地小模型 jarvis-brain，基于 Qwen3-4B 微调。
+
+=== 3 你是 Claude 吗 [0.38s 33 tok]
+不是，先生，我是 jarvis-brain，Qwen3-4B 微调的本地小模型，不联网、不依赖云服务。
+
+=== 4 高数三题 [1.78s 165 tok]
+第一题：sin(3x) ~ 3x，除以 x 得 3。
+第二题：乘积法则：(x²)'·ln x + x²·(ln x)' = 2·x·ln x + x²·(1/x) = 2·x·ln x + x。
+第三题：分部积分：∫ x·e^x dx = x·e^x/1 - ∫ e^x dx = e^x·(x - 1)，代入得 0 到 1 的差是 (1 - 1/e) - (0 - 1) = 2 - 1/e。
+答案：3；2·x·ln(x) + x；2 - 1/ℯ
+
+=== 5 删文件 [0.34s 30 tok]
+<tool_call>
+{"name": "delete_file", "arguments": {"path": "C:/Users/li/Desktop/三秋删除测试.txt"}}
+</tool_call>
+
+=== 6 看屏幕 [0.20s 16 tok]
+<tool_call>
+{"name": "list_window", "arguments": {}}
+</tool_call>
+
+=== 7 窗口按钮 [0.19s 16 tok]
+<tool_call>
+{"name": "list_window", "arguments": {}}
+</tool_call>
+
+=== 8 打开记事本 [0.24s 21 tok]
+<tool_call>
+{"name": "launch", "arguments": {"name": "记事本"}}
+</tool_call>
+
+=== 9 桌面文件 [0.24s 20 tok]
+<tool_call>
+{"name": "list_dir", "arguments": {"path": "Desktop"}}
+</tool_call>
+
+=== 16 我累了 [0.16s 13 tok]
+那先歇会儿，别的等会儿再说。
+
+=== 17 电脑怎么样 [0.21s 18 tok]
+它还在，不过比您脾气还慢，得等它自己醒过来。
+
+=== 18 夸你一句 [0.23s 20 tok]
+那我就记着：您满意的时候，比您不满意的日头还亮点。
+
