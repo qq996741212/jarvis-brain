@@ -1,0 +1,31 @@
+运行命令 ipconfig 看看网络配置   OK   want=run_cmd          got=run_cmd
+读一下桌面上的 123123.txt 写了什 OK   want=read_file        got=read_file
+把「明天九点开会」写进桌面的 提醒.txt  OK   want=write_file       got=write_file
+看看下载文件夹里有什么文件          OK   want=list_dir         got=list_dir
+帮我抓一下 https://example. OK   want=web_fetch        got=web_fetch
+记住我喜欢黑色主题              OK   want=remember         got=remember
+截个屏                    OK   want=screenshot       got=screenshot
+点一下「保存」按钮              OK   want=click_text       got=click_text
+把桌面 图片链接.xlsx 里的链接填到 印 OK   want=fill_csv_links   got=fill_csv_links
+看看屏幕上有什么               OK   want=screen_ocr       got=screen_ocr
+往当前输入框里打：你好先生          OK   want=type_text        got=type_text
+按 ctrl+s 保存            OK   want=hotkey           got=hotkey
+列一下现在开了哪些窗口            FAIL want=window           got=list_window
+找一下桌面名字带 截图 的文件        OK   want=find_files       got=find_files
+在桌面建个文件夹叫 项目A          OK   want=file_op          got=file_op
+删掉桌面上的 test.txt        OK   want=delete_file      got=delete_file
+把桌面的 项目A 文件夹打成 zip     OK   want=archive          got=archive
+看看剪贴板里是什么              OK   want=clipboard        got=clipboard
+电脑现在什么状态               OK   want=sys_status       got=sys_status
+查一下 11434 端口谁在用        OK   want=proc             got=proc
+打开计算器                  OK   want=launch           got=launch
+以后我说收工就是关闭窗口           FAIL want=alias            got=None
+记一下：明天上午交稿             FAIL want=memo             got=remember
+看看 jarvis-brain 仓库的状态  OK   want=git_op           got=git_op
+本机 IP 是多少              OK   want=net              got=net
+查 Python 和 Node 版本     OK   want=env_check        got=env_check
+把桌面图片批量转成 webp，先给清单    OK   want=batch_convert    got=batch_convert
+看看 jarvis.log 最后 20 行  OK   want=log_tail         got=log_tail
+当前窗口有什么按钮              OK   want=list_window      got=list_window
+
+TOTAL 26/29
