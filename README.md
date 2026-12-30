@@ -53,11 +53,11 @@ npm start        # 或双击「诊断启动.bat」
 
 | 版本 | 状态 | 下载 |
 | --- | --- | --- |
-| **v14** | 当前公开的最新版 | [model-v14](https://github.com/qq996741212/jarvis-brain/releases/tag/model-v14)：`jarvis-brain-v14-q3.gguf` + `.sha256` + `Modelfile-v14` |
-| v15、v16 | 最新两版，仅作者自用 | 不公开 |
-| v13、v12、v11、v10、v9、v8、v7、v6、v5、v4、v2、v1 | 更早版本（未单独发布） | 需要再发请提 issue |
+| **v15** | 当前公开的最新版 | [model-v15](https://github.com/qq996741212/jarvis-brain/releases/tag/model-v15)：`jarvis-brain-v15-q3.gguf` + `.sha256` + `Modelfile-v15` |
+| v16、v17 | 最新两版，仅作者自用 | 不公开 |
+| v14、v13、v12、v11 | 更早版本（未单独发布） | 需要再发请提 issue |
 
-**分发规则**：最新两版（目前 v15、v16）只留自用；从倒数第三版起公开，以后每训练出一个新版本就自动公开 v(n-2) 及更早。
+**分发规则**：最新两版（目前 v16、v17）只留自用；从倒数第三版起公开，以后每训练出一个新版本就自动公开 v(n-2) 及更早。
 
 当前公开版元数据在 [`models.json`](models.json)，`fetch_model.py` 就按它拉取。
 <!-- MODEL-BLOCK:END -->
