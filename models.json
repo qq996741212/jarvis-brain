@@ -1,11 +1,11 @@
 {
   "policy": "最新两版自用（private），公开 v(n-2) 及更早",
-  "public_version": 15,
-  "release_tag": "model-v15",
-  "gguf": "jarvis-brain-v15-q3.gguf",
-  "sha256_file": "jarvis-brain-v15-q3.gguf.sha256",
-  "modelfile": "Modelfile-v15",
-  "gguf_sha256": "275442c2f8844d2225eb33d7aa03ffcaa281ac09f013914efec62338c6966c79",
+  "public_version": 16,
+  "release_tag": "model-v16",
+  "gguf": "jarvis-brain-v16-q3.gguf",
+  "sha256_file": "jarvis-brain-v16-q3.gguf.sha256",
+  "modelfile": "Modelfile-v16",
+  "gguf_sha256": "b9dcbbb63691c2df4e999a3de3656bae4457d6e7f5967ee554c834cbfa83a0d0",
   "gguf_bytes": 2075617568,
   "versions": [
     11,
@@ -14,7 +14,8 @@
     14,
     15,
     16,
-    17
+    17,
+    18
   ],
   "published_at": "2026-12-31"
 }
