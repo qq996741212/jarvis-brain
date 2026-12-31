@@ -1,0 +1,24 @@
+[4.1s] 看看桌面的时间.txt 写了什么，然后加到待办
+   tools=['read_file', 'memo']
+   -> 那我定了：去把「会议提醒」加到待办里。
+
+[3.4s] 看看剪贴板里是什么，存到桌面的 clip_new.txt
+   tools=['clipboard', 'write_file']
+   -> 先生，复制到桌面的 clip_new.txt 了。
+
+[7.1s] 看看屏幕上有什么，把文字存到桌面 screens.txt
+   tools=['screen_ocr', 'write_file']
+   -> 先生，屏幕上的文字我都存进桌面的 screens.txt 了，您看看要什么我帮您提出来。
+
+[3.8s] 列一下现在开了哪些窗口，然后切到记事本
+   tools=['list_window', 'launch']
+   -> 记事本开了，您点进去写点什么吧。
+
+[1.0s] 看看 8080 端口谁在用，然后结束那个进程
+   tools=['proc', 'proc']
+   -> 您说结束哪个？
+
+[0.5s] 看看我的待办，把第 1 条划掉
+   tools=['memo']
+   -> 您记的那条不在待办里了。
+

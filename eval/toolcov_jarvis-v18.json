@@ -1,0 +1,176 @@
+[
+ [
+  "run_cmd",
+  "run_cmd",
+  true,
+  "<tool_call> | {\"name\": \"run_cmd\", \"arguments\": {\"cmd\": \"ipconfig\"}} | </tool_call>"
+ ],
+ [
+  "read_file",
+  "read_file",
+  true,
+  "<tool_call> | {\"name\": \"read_file\", \"arguments\": {\"path\": \"Desktop/123123.txt\"}} | </tool_call>"
+ ],
+ [
+  "write_file",
+  "write_file",
+  true,
+  "<tool_call> | {\"name\": \"write_file\", \"arguments\": {\"path\": \"Desktop/提醒.txt\", \"content\": \"明天九点开会\"}} | </tool_call>"
+ ],
+ [
+  "list_dir",
+  "list_dir",
+  true,
+  "<tool_call> | {\"name\": \"list_dir\", \"arguments\": {\"path\": \"Downloads\"}} | </tool_call>"
+ ],
+ [
+  "web_fetch",
+  "web_fetch",
+  true,
+  "<tool_call> | {\"name\": \"web_fetch\", \"arguments\": {\"url\": \"https://example.com\"}} | </tool_call>"
+ ],
+ [
+  "remember",
+  "remember",
+  true,
+  "<tool_call> | {\"name\": \"remember\", \"arguments\": {\"fact\": \"用户喜欢黑色\"}} | </tool_call>"
+ ],
+ [
+  "screenshot",
+  "screenshot",
+  true,
+  "<tool_call> | {\"name\": \"screenshot\", \"arguments\": {}} | </tool_call>"
+ ],
+ [
+  "click_text",
+  "click_text",
+  true,
+  "<tool_call> | {\"name\": \"click_text\", \"arguments\": {\"text\": \"保存\"}} | </tool_call>"
+ ],
+ [
+  "fill_csv_links",
+  "fill_csv_links",
+  true,
+  "<tool_call> | {\"name\": \"fill_csv_links\", \"arguments\": {\"links_file\": \"图片链接.xlsx\", \"csv_file\": \"印尼QQ5白量目录.csv\", \"column\": \"链接\"}} | </tool_call>"
+ ],
+ [
+  "screen_ocr",
+  "screen_ocr",
+  true,
+  "<tool_call> | {\"name\": \"screen_ocr\", \"arguments\": {}} | </tool_call>"
+ ],
+ [
+  "type_text",
+  "type_text",
+  true,
+  "<tool_call> | {\"name\": \"type_text\", \"arguments\": {\"text\": \"你好先生\"}} | </tool_call>"
+ ],
+ [
+  "hotkey",
+  "hotkey",
+  true,
+  "<tool_call> | {\"name\": \"hotkey\", \"arguments\": {\"keys\": \"ctrl+s\"}} | </tool_call>"
+ ],
+ [
+  "window",
+  "window",
+  true,
+  "<tool_call> | {\"name\": \"window\", \"arguments\": {\"action\": \"list\"}} | </tool_call>"
+ ],
+ [
+  "find_files",
+  "find_files",
+  true,
+  "<tool_call> | {\"name\": \"find_files\", \"arguments\": {\"name\": \"截图\", \"root\": \"Desktop\"}} | </tool_call>"
+ ],
+ [
+  "file_op",
+  "file_op",
+  true,
+  "<tool_call> | {\"name\": \"file_op\", \"arguments\": {\"action\": \"mkdir\", \"target\": \"Desktop/项目A\"}} | </tool_call>"
+ ],
+ [
+  "delete_file",
+  "delete_file",
+  true,
+  "<tool_call> | {\"name\": \"delete_file\", \"arguments\": {\"path\": \"Desktop/test.txt\"}} | </tool_call>"
+ ],
+ [
+  "archive",
+  "archive",
+  true,
+  "<tool_call> | {\"name\": \"archive\", \"arguments\": {\"action\": \"create\", \"path\": \"Desktop/项目A.zip\", \"target\": \"Desktop\"}} | </tool_call>"
+ ],
+ [
+  "clipboard",
+  "clipboard",
+  true,
+  "<tool_call> | {\"name\": \"clipboard\", \"arguments\": {\"action\": \"get\"}} | </tool_call>"
+ ],
+ [
+  "sys_status",
+  "sys_status",
+  true,
+  "<tool_call> | {\"name\": \"sys_status\", \"arguments\": {}} | </tool_call>"
+ ],
+ [
+  "proc",
+  "proc",
+  true,
+  "<tool_call> | {\"name\": \"proc\", \"arguments\": {\"action\": \"port\", \"value\": \"11434\"}} | </tool_call>"
+ ],
+ [
+  "launch",
+  "launch",
+  true,
+  "<tool_call> | {\"name\": \"launch\", \"arguments\": {\"name\": \"Calculator\"}} | </tool_call>"
+ ],
+ [
+  "alias",
+  null,
+  false,
+  "行，您这句话我就记进长期记忆了。"
+ ],
+ [
+  "memo",
+  "memo",
+  true,
+  "<tool_call> | {\"name\": \"memo\", \"arguments\": {\"action\": \"add\", \"text\": \"明天上午交稿\"}} | </tool_call>"
+ ],
+ [
+  "git_op",
+  "git_op",
+  true,
+  "<tool_call> | {\"name\": \"git_op\", \"arguments\": {\"action\": \"status\", \"repo\": \"C:/Users/li/jarvis-brain\"}} | </tool_call>"
+ ],
+ [
+  "net",
+  "net",
+  true,
+  "<tool_call> | {\"name\": \"net\", \"arguments\": {\"action\": \"ip\"}} | </tool_call>"
+ ],
+ [
+  "env_check",
+  "env_check",
+  true,
+  "<tool_call> | {\"name\": \"env_check\", \"arguments\": {}} | </tool_call>"
+ ],
+ [
+  "batch_convert",
+  "batch_convert",
+  true,
+  "<tool_call> | {\"name\": \"batch_convert\", \"arguments\": {\"source\": \"Desktop\", \"ext\": \".jpg;.png\"}} | </tool_call>"
+ ],
+ [
+  "log_tail",
+  "log_tail",
+  true,
+  "<tool_call> | {\"name\": \"log_tail\", \"arguments\": {\"path\": \"C:/Users/li/jarvis.log\", \"lines\": \"20\"}} | </tool_call>"
+ ],
+ [
+  "list_window",
+  "list_window",
+  true,
+  "<tool_call> | {\"name\": \"list_window\", \"arguments\": {}} | </tool_call>"
+ ]
+]

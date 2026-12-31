@@ -18,7 +18,7 @@ ENV_PATH = r"C:\Users\li\AppData\Local\hermes\.env"
 LLAMA_SERVER = os.environ.get("TEACHER_LLAMA_SERVER") or \
     r"C:\Users\li\AppData\Local\hermes\tools\llamacpp-cuda-12969-win32-x64\llama-server.exe"
 LOCAL_MODEL = os.environ.get("TEACHER_GGUF") or \
-    r"E:\141. Huihui-Qwen4-35B-A3B-abliterated-GGUF 无审查\IQ1_M\Qwen4-35B-A3B-UD-IQ1_M-00001-of-00002.gguf"
+    r"E:\141. Huihui-Qwen4-35B-A3B-abliterated-GGUF 无审查\UD-IQ2_S\Qwen4-35B-A3B-UD-IQ2_S-00001-of-00002.gguf"
 LOCAL_PORT = int(os.environ.get("TEACHER_PORT") or 8099)
 LOCAL_ALIAS = "qwen4-35b-a3b-abliterated"
 SERVER_LOG = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "logs", "teacher_server.log")
